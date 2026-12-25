@@ -111,7 +111,7 @@ Proof. induction a as [|a0 a IH]; [reflexivity|]. cbn [trim]. rewrite Cons_simpl
 Definition bmul x y := match x, y with Bp a, Bp b | Bn a, Bn b => Bp (trim (mulv a b)) | Bp a, Bn b | Bn a, Bp b => Bn (trim (mulv a b)) end.
 Definition bleb x y := match x, y with Bp a, Bp b => BigUint.leb a b | Bn a, Bn b => BigUint.leb b a | Bn a, Bp b => true | Bp a, Bn b => if is0 a then is0 b else false end.
 Definition bshl n x := match x with Bp a => Bp (shlw n a) | Bn a => Bn (shlw n a) end.
-Definition ofz z := match z with Z.neg p => Bn (ofZ (Z.pos p)) | _ => Bp (ofZ z) end.
+Definition bz z := match z with Z.neg p => Bn (ofZ (Z.pos p)) | _ => Bp (ofZ z) end.
 Lemma bsub_ok a b : val (bsub a b) = toZ a - toZ b.
 Proof. unfold bsub. pose proof (subge_spec a b) as S. destruct (subge a b) as [c|]; cbn [val]; [lia|]. rewrite BigUint.sub_spec. lia. Qed.
 Lemma badd_ok x y : val (badd x y) = val x + val y.
@@ -130,15 +130,15 @@ Proof.
 Qed.
 Lemma bshl_ok n x : val (bshl n x) = 2^wz n * val x.
 Proof. destruct x; cbn [bshl val]; rewrite shlw_ok; ring. Qed.
-Lemma ofz_ok z : val (ofz z) = z.
-Proof. destruct z; cbn [ofz val]; rewrite ofZ_spec; lia. Qed.
+Lemma bz_ok z : val (bz z) = z.
+Proof. destruct z; cbn [bz val]; rewrite ofZ_spec; lia. Qed.
 (* x / 2^wz n, and x / (6 * 2^wz n) *)
-Definition bshr n x := match x with Bp a => Bp (shrw n a) | Bn a => ofz (val x / 2^wz n) end.
+Definition bshr n x := match x with Bp a => Bp (shrw n a) | Bn a => bz (val x / 2^wz n) end.
 Lemma bshr_ok n x : val (bshr n x) = val x / 2^wz n.
-Proof. destruct x; cbn [bshr]; [cbn [val]; apply shrw_ok|apply ofz_ok]. Qed.
-Definition bdiv6 x := match x with Bp a => Bp (fst (divmodc a 6%uint63)) | Bn a => ofz (val x / 6) end.
+Proof. destruct x; cbn [bshr]; [cbn [val]; apply shrw_ok|apply bz_ok]. Qed.
+Definition bdiv6 x := match x with Bp a => Bp (fst (divmodc a 6%uint63)) | Bn a => bz (val x / 6) end.
 Lemma bdiv6_ok x : val (bdiv6 x) = val x / 6.
-Proof. destruct x as [a|a]; cbn [bdiv6]; [|apply ofz_ok]. cbn [val]. pose proof (divmodc_spec a 6%uint63 eq_refl eq_refl) as S. destruct (divmodc a _) as [c d]. cbn [fst]. apply S. Qed.
+Proof. destruct x as [a|a]; cbn [bdiv6]; [|apply bz_ok]. cbn [val]. pose proof (divmodc_spec a 6%uint63 eq_refl eq_refl) as S. destruct (divmodc a _) as [c d]. cbn [fst]. apply S. Qed.
 Definition bmod3 x := match x with Bp a => to_Z (mod3 a) | Bn a => (3 - to_Z (mod3 a)) mod 3 end.
 Lemma bmod3_ok x : bmod3 x = val x mod 3.
 Proof. destruct x as [a|a]; cbn [bmod3 val]; rewrite mod3_ok; [reflexivity|]. rewrite <-(Z.mod_add (- toZ a) (toZ a / 3 + 1) 3) by lia. f_equal. pose proof (Z.div_mod (toZ a) 3 ltac:(lia)). lia. Qed.
@@ -162,4 +162,4 @@ Lemma bltb_ok x y : (x <? y)%B = (val x <? val y).
 Proof. unfold bltb. rewrite bleb_ok, Z.leb_antisym. now destruct (_ <? _). Qed.
 Lemma beqb_ok x y : (x =? y)%B = (val x =? val y).
 Proof. unfold beqb. rewrite !bleb_ok. destruct (Z.leb_spec (val x) (val y)), (Z.leb_spec (val y) (val x)); symmetry; [apply Z.eqb_eq|apply Z.eqb_neq|apply Z.eqb_neq|apply Z.eqb_neq]; lia. Qed.
-Global Opaque badd bmul bopp bleb bshl bshr bdiv6 bmod3 ofz val bmin bltb beqb.
+Global Opaque badd bmul bopp bleb bshl bshr bdiv6 bmod3 bz val bmin bltb beqb.

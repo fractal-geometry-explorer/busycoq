@@ -9,7 +9,7 @@ Definition vp (i:BZ*BZ) := (val (fst i), val (snd i)).
 (* the constants: 2^P with P = 54 w, and 2^(P+1) *)
 Record CB := { w : nat; d2 : BZ; bt1 : BZ; bt2 : BZ; bh1 : BZ; bh2 : BZ; bs1 : BZ; bs2 : BZ; bb1 : BZ; bb2 : BZ }.
 Definition cv c := {| cP := wz (w c); cD := 2^wz (w c); t1 := val (bt1 c); t2 := val (bt2 c); h1 := val (bh1 c); h2 := val (bh2 c); s1 := val (bs1 c); s2 := val (bs2 c); b1 := val (bb1 c); b2 := val (bb2 c) |}.
-Ltac vals := cbn [cv cP cD t1 t2 h1 h2 s1 s2 b1 b2 fst snd vp] in *; repeat progress rewrite ?bleb_ok, ?bltb_ok, ?beqb_ok, ?badd_ok, ?bmin_ok, ?bmul_ok, ?bopp_ok, ?bshl_ok, ?ofz_ok, ?bshr_ok, ?bdiv6_ok, ?bmod3_ok in *.
+Ltac vals := cbn [cv cP cD t1 t2 h1 h2 s1 s2 b1 b2 fst snd vp] in *; repeat progress rewrite ?bleb_ok, ?bltb_ok, ?beqb_ok, ?badd_ok, ?bmin_ok, ?bmul_ok, ?bopp_ok, ?bshl_ok, ?bz_ok, ?bshr_ok, ?bdiv6_ok, ?bmod3_ok in *.
 Definition mo {A} (f:A -> Z) (r:option (A*bool)) := match r with Some (m,p) => Some (f m,p) | None => None end.
 Definition pvB m := negb (bmod3 m =? 0).
 Lemma pvB_ok m : pvB m = pv (val m).
@@ -18,7 +18,7 @@ Section Ops.
 Variable (c : CB).
 Notation C := (cv c).
 Hypothesis (D2 : val (d2 c) = 2 * 2^wz (w c)).
-Local Notation "'!' z" := (ofz z) (at level 5, format "! z") : B_scope.
+Local Notation "'!' z" := (bz z) (at level 5, format "! z") : B_scope.
 Definition upsB e m p (i:BZ*BZ) : option (BZ*bool) := let (i1,i2) := i in let M := bshl (w c) m in let j2 := (i2 + e)%B in
   if (j2 <=? M)%B then Some (m,p) else let M2 := (M + d2 c)%B in
   if (if (M + e <=? i1)%B then (j2 <=? M2)%B else false) then Some ((m + !1)%B, negb (xorb p (pvB m))) else
