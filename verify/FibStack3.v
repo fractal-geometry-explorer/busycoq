@@ -6,7 +6,7 @@
     blocks from the front and puts new ones at the end.  A used-up counter in front of a block of at least twice the
     level three further up halts.  Here: every round, for all sizes ([next]), the halt ([fatal]), the runs from blank
     tape to the first round, and so [first_halts]: the machines halt if rounds of [Next] lead from their first round
-    start to a [Fatal] one.  That they do is arithmetic, done for the first two in FibStack3Halt1.v and FibStack3Halt2.v. *)
+    start to a [Fatal] one.  That they do is arithmetic, done in FibStack3Halt1.v, FibStack3Halt2.v and FibStack3Halt3.v. *)
 From BusyCoq Require Import Individual62 ES_v3.
 Require Import ZArith Lia List String.
 Import ListNotations.

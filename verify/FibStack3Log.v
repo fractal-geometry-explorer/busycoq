@@ -236,16 +236,17 @@ Proof.
   - eapply ole_trans; [|exact L3]. apply ole_mul; [nn|nn|apply ole_refl|exact U3].
   - eapply ole_trans; [exact L4|]. apply ole_mul; [nn|nn|apply ole_refl|exact U4].
 Qed.
-Definition mkCon P n lo hi : option Con := let D := Z.shiftl 1 P in let k := Z.log2 lo + 1 in
+Definition mkCon u P n lo hi : option Con := let D := Z.shiftl 1 P in let k := Z.log2 lo + 1 in
   match lga P (Z.to_nat P) false 2 0 (0,0) with None => None | Some t =>
   match lga P n false 3 1 t, lga P n false 7 2 t, lga P n true lo k t, lga P n true hi k t with
   | Some (h1,h2), Some (s1,s2), Some (b1,_), Some (_,b2) =>
-    if (0 <=? P) && (0 <? lo) && (lo <=? hi) then Some {| cP := P; cD := D; t1 := fst t; t2 := snd t; h1 := h1; h2 :=
+    if (0 <=? P) && (0 <? lo) && (lo <=? hi) then Some {| cu := u; cP := P; cD := D; t1 := fst t; t2 := snd t; h1 := h1;
+      h2 :=
       h2; s1 := s1; s2 := s2; b1 := b1 - 3*D; b2 := b2 - 3*D |} else None
   | _, _, _, _ => None end end.
-Lemma mkCon_ok P n lo hi C : mkCon P n lo hi = Some C -> Ok C lo hi.
+Lemma mkCon_ok {R:Reader} u P n lo hi C : (u = true -> up = true) -> mkCon u P n lo hi = Some C -> Ok C lo hi.
 Proof.
-  unfold mkCon. intro K. destruct (lga P (Z.to_nat P) false 2 0 (0,0)) as [ [u1 u2]|] eqn:E0; [|discriminate].
+  unfold mkCon. intros U K. destruct (lga P (Z.to_nat P) false 2 0 (0,0)) as [ [u1 u2]|] eqn:E0; [|discriminate].
   set (k := Z.log2 lo + 1) in *. clearbody k.
   apply lga_ok in E0 as (A1 & A2 & A3 & A4); [|now left]. replace (isq false * #2)%O with (#2) in * by reflexivity.
   assert (T : forall s, s = 0 \/ (0 <= fst (u1,u2) /\ 0 <= snd (u1,u2) /\ Lw P #2 (fst (u1,u2)) /\
@@ -261,6 +262,6 @@ Proof.
   destruct (_ && _) eqn:Q; [|discriminate]. rewrite !andb_true_iff, !Z.leb_le, Z.ltb_lt in Q.
   destruct Q as [ [Q1 Q2] Q3]. assert (K' := f_equal (fun o => match o with Some x => x | None => C end) K).
   cbn beta iota in K'. subst C. clear K.
-  constructor; cbn [cP cD t1 t2 FibStack3Read.h1 FibStack3Read.h2 FibStack3Read.s1 FibStack3Read.s2 FibStack3Read.b1
+  constructor; cbn [cu cP cD t1 t2 FibStack3Read.h1 FibStack3Read.h2 FibStack3Read.s1 FibStack3Read.s2 FibStack3Read.b1
     FibStack3Read.b2 fst snd]; try assumption; [apply Z.shiftl_1_l|..]; rewrite Z.sub_add; assumption.
 Qed.

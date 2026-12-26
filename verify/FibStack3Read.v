@@ -7,7 +7,10 @@ Open Scope list_scope.
 
 (** ** The rounds on integers *)
 Definition V m := Z.of_nat (v (Z.to_nat m)).
-Definition DM m j r N := Doomed (Z.to_nat m, Z.to_nat j, map Z.to_nat r, Z.to_nat N).
+(* what is shown of a state: a property that goes back over a round, for some also true at the fatal states *)
+Class Goal := { Shown : nat*nat*list nat*nat -> Prop; back : forall s t, Next s t -> Shown t -> Shown s }.
+Class Fat (G:Goal) := fat : forall s, Fatal s -> Shown s.
+Definition DM {G:Goal} m j r N := Shown (Z.to_nat m, Z.to_nat j, map Z.to_nat r, Z.to_nat N).
 Notation sm := (fold_right Z.add 0).
 Notation pz := (Forall (Z.le 0)).
 Lemma V_rec m : 0 <= m -> V (m+2) = V (m+1) + V m + 2.
@@ -27,6 +30,7 @@ Proof. intro Hm. pose proof (V_rec (m+1) ltac:(lia)) as H. replace (m+1+2) with 
 Lemma Next_eq s t s' t' : Next s t -> s' = s -> t' = t -> Next s' t'.
 Proof. now intros H -> ->. Qed.
 Section Rules.
+Context {Gl : Goal}.
 Variables (m j a N : Z) (r : list Z).
 Hypothesis (Hm : 0 <= m) (Hj : 0 <= j) (Ha : 0 <= a) (HN : 0 <= N) (Hr : pz r).
 Let E := proj1 (sm_nat r Hr). Let E0 := proj2 (sm_nat r Hr).
@@ -35,7 +39,7 @@ Let N0 : v (Z.to_nat m) = Z.to_nat (V m). Proof. unfold V. now rewrite Nat2Z.id.
 Let N1 : v (S (Z.to_nat m)) = Z.to_nat (V (m+1)). Proof. unfold V. rewrite Nat2Z.id. f_equal. lia. Qed.
 Let N2 : v (S (S (Z.to_nat m))) = Z.to_nat (V (m+2)). Proof. unfold V. rewrite Nat2Z.id. f_equal. lia. Qed.
 Let N3' : v (S (S (S (Z.to_nat m)))) = Z.to_nat (V (m+3)). Proof. unfold V. rewrite Nat2Z.id. f_equal. lia. Qed.
-Ltac go G rule := unfold DM in *; eapply d_next; [|exact G];
+Ltac go G rule := unfold DM in *; eapply back; [|exact G];
   eapply Next_eq; [apply rule|..];
   cbn [map]; rewrite ?map_app, ?sm_app in *; cbn [map fold_right] in *; try (apply z_eq);
   rewrite ?N0, ?N1, ?N2, ?N3', ?list_sum_app, ?E in *; unfold FibStack3.N3;
@@ -71,20 +75,20 @@ Lemma z_upper : V (m+3) + 1 <= a -> a + 2 <= 2 * V (m+3) ->
       - 2) -> DM m (V m + 1) (a::r) N.
 Proof. intros H H' G. go G (n_upper (Z.to_nat m) (Z.to_nat (a - V (m+3) - 1)) (Z.to_nat a) (map Z.to_nat r) (Z.to_nat
   N)). Qed.
-Lemma z_fatal :  2 * V (m+4) <= a -> DM (m+1) (V (m+1) + 1) (a::r) N.
+Lemma z_fatal {F:Fat Gl} : 2 * V (m+4) <= a -> DM (m+1) (V (m+1) + 1) (a::r) N.
 Proof.
-  intro H. unfold DM. apply d_fatal.
+  intro H. unfold DM. apply fat.
   assert (N4 : v (S (S (S (S (Z.to_nat m))))) = Z.to_nat (V (m+4))) by (unfold V; rewrite Nat2Z.id; f_equal; lia).
-  pose proof (fatal_ (Z.to_nat m) (Z.to_nat (a - 2 * V (m+4))) (map Z.to_nat r) (Z.to_nat N)) as F.
+  pose proof (fatal_ (Z.to_nat m) (Z.to_nat (a - 2 * V (m+4))) (map Z.to_nat r) (Z.to_nat N)) as K.
   pose proof (V_ge (m+4)).
-  rewrite N1, N4 in F. cbn [map]. replace (Z.to_nat (m+1)) with (S (Z.to_nat m)) by lia.
+  rewrite N1, N4 in K. cbn [map]. replace (Z.to_nat (m+1)) with (S (Z.to_nat m)) by lia.
   replace (Z.to_nat (V (m+1) + 1)) with (Z.to_nat (V (m+1)) + 1)%nat by lia.
-  replace (Z.to_nat a) with (2 * Z.to_nat (V (m+4)) + Z.to_nat (a - 2 * V (m+4)))%nat by lia. exact F.
+  replace (Z.to_nat a) with (2 * Z.to_nat (V (m+4)) + Z.to_nat (a - 2 * V (m+4)))%nat by lia. exact K.
 Qed.
 End Rules.
 
 (** ** What the counter does with the blocks in front, whatever is behind them *)
-Definition RD m x l := forall z N, pz z -> 0 <= N -> DM m x (l++z) N.
+Definition RG {G:Goal} m x l := forall z N, pz z -> 0 <= N -> DM m x (l++z) N.
 Lemma V_S m : 0 <= m -> V m <= V (m+1).
 Proof. intro H. unfold V. pose proof (v_le (Z.to_nat m)). replace (Z.to_nat (m+1)) with (S (Z.to_nat m)) by lia. lia.
   Qed.
@@ -92,48 +96,83 @@ Lemma V_pos m : 0 <= m -> 1 <= V (m+1).
 Proof. intro H. unfold V. replace (Z.to_nat (m+1)) with (S (Z.to_nat m)) by lia. pose proof (v_pos (Z.to_nat m)). lia.
   Qed.
 Ltac pzs := repeat first [assumption | apply Forall_nil | apply Forall_cons | apply Forall_app; split]; try lia.
-Lemma RD_eq m x l m' x' : m = m' -> x = x' -> RD m x l -> RD m' x' l. Proof. now intros -> ->. Qed.
+Lemma RG_eq {G:Goal} m x l m' x' : m = m' -> x = x' -> RG m x l -> RG m' x' l. Proof. now intros -> ->. Qed.
 Section One.
+Context {Gl : Goal}.
 Variables (m x a : Z) (l : list Z).
 Hypothesis (Hm : 0 <= m) (Hx : 0 <= x) (Ha : 0 <= a) (Hl : pz l).
 Let V0 := V_ge m. Let R0 := V_rec m Hm. Let R1 := V_rec1 m Hm. Let S0 := V_S m Hm. Let V1 := V_ge (m+1).
 Ltac go rule := intros z N Hz HN; pose proof (proj2 (sm_nat (l++z) ltac:(pzs))); cbn [List.app]; apply rule; pzs;
   repeat (rewrite <-?app_assoc; cbn [List.app]);
-  match goal with G : RD ?m ?x _ |- DM ?m ?x (?a::?l++?z++?w) ?N => apply (G (z++w) N) | G : RD ?m ?x _ |- DM ?m ?x
+  match goal with G : RG ?m ?x _ |- DM ?m ?x (?a::?l++?z++?w) ?N => apply (G (z++w) N) | G : RG ?m ?x _ |- DM ?m ?x
     (?l++?z++?w) ?N => apply (G (z++w) N)
-   | G : RD ?m ?x _ |- DM ?m ?x (?l++?z) ?N => apply (G z N) end; pzs.
-Lemma r_up : V m + 2 <= x -> RD (m+1) (x - V m - 1) l -> RD m x l.
+   | G : RG ?m ?x _ |- DM ?m ?x (?l++?z) ?N => apply (G z N) end; pzs.
+Lemma g_up : V m + 2 <= x -> RG (m+1) (x - V m - 1) l -> RG m x l.
 Proof. intros H G. go z_up. Qed.
-Lemma r_down : x + 2 <= V (m+2) -> RD m (V (m+2) + x + 2) l -> RD (m+2) x l.
+Lemma g_down : x + 2 <= V (m+2) -> RG m (V (m+2) + x + 2) l -> RG (m+2) x l.
 Proof. intros H G. go z_down. Qed.
-Lemma r_below : V (m+2) = x + 1 -> RD (m+1) (2 * V (m+2) - V m) l -> RD (m+2) x l.
+Lemma g_below : V (m+2) = x + 1 -> RG (m+1) (2 * V (m+2) - V m) l -> RG (m+2) x l.
 Proof. intros H G. go z_below. Qed.
-Lemma r_eat : RD m (V (m+2) + 1 + a) l -> RD (m+1) (V (m+1)) (a::l).
+Lemma g_eat : RG m (V (m+2) + 1 + a) l -> RG (m+1) (V (m+1)) (a::l).
 Proof. intros G. go z_eat. Qed.
-Lemma r_bump : a + 2 <= V (m+2) -> RD m (V (m+2) + 1) (a+1::l) -> RD (m+1) (V (m+1) + 1) (a::l).
+Lemma g_bump : a + 2 <= V (m+2) -> RG m (V (m+2) + 1) (a+1::l) -> RG (m+1) (V (m+1) + 1) (a::l).
 Proof. intros H G. go z_bump. Qed.
-Lemma r_mid : V (m+1) + 2 <= a -> a + 3 <= V (m+3) -> RD m (V m + 2) (a+1::l) -> RD m (V m + 1) (a::l).
+Lemma g_mid : V (m+1) + 2 <= a -> a + 3 <= V (m+3) -> RG m (V m + 2) (a+1::l) -> RG m (V m + 1) (a::l).
 Proof. intros H H' G. go z_mid. Qed.
-Lemma r_upper : V (m+3) + 1 <= a -> a + 2 <= 2 * V (m+3) -> RD (m+1) 1 (a+1::l) -> RD m (V m + 1) (a::l).
+Lemma g_upper : V (m+3) + 1 <= a -> a + 2 <= 2 * V (m+3) -> RG (m+1) 1 (a+1::l) -> RG m (V m + 1) (a::l).
 Proof. intros H H' G. go z_upper. Qed.
-Lemma r_fatal : 2 * V (m+4) <= a -> RD (m+1) (V (m+1) + 1) (a::l).
+Lemma g_fatal {F:Fat Gl} : 2 * V (m+4) <= a -> RG (m+1) (V (m+1) + 1) (a::l).
 Proof. intros H z N Hz HN. apply z_fatal; pzs. Qed.
 End One.
 Ltac vs m Hm := pose proof (V_ge m); pose proof (V_rec m Hm); pose proof (V_rec1 m Hm); pose proof (V_S m Hm);
   replace (m+1+1) with (m+2) in * by lia; replace (m+1+2) with (m+3) in * by lia; replace (m+1+3) with (m+4) in
     * by lia.
+(* the sizes at which a reset block is known to go on; u: also the large ones *)
+Definition ok_size (u:bool) m a := a + 2 <= V (m+1) \/ (V (m+1) + 2 <= a /\ a + 3 <= V (m+3)) \/ (u = true /\
+  V (m+3) + 1 <= a /\ a + 2 <= 2 * V (m+3)).
 Section Many.
+Context {Gl : Goal}.
 Variables (m a : Z) (l : list Z).
 Hypothesis (Hm : 0 <= m) (Ha : 0 <= a) (Hl : pz l).
 Ltac ap r := apply r; try lia; try (pzs; fail).
-Ltac up := ap r_up; try (vs m Hm; lia); try replace (m+1+1) with (m+2) by lia.
-Ltac end_ G := eapply RD_eq; [| |exact G]; vs m Hm; lia.
-Lemma r_turn x : 1 <= x -> x + 1 <= V (m+2) -> RD (m+2) (x+2) l -> RD (m+2) x l.
+Ltac up := ap g_up; try (vs m Hm; lia); try replace (m+1+1) with (m+2) by lia.
+Ltac end_ G := eapply RG_eq; [| |exact G]; vs m Hm; lia.
+Lemma g_turn x : 1 <= x -> x + 1 <= V (m+2) -> RG (m+2) (x+2) l -> RG (m+2) x l.
 Proof.
   intros H H' G. vs m Hm. destruct (Z.eq_dec (x+1) (V (m+2))) as [E|E].
-  - ap r_below. up. end_ G.
-  - ap r_down. up. up. end_ G.
+  - ap g_below. up. end_ G.
+  - ap g_down. up. up. end_ G.
 Qed.
+Lemma g_eats : RG (m+2) (a+1) l -> RG (m+1) (V (m+1)) (a::l).
+Proof. intro G. ap g_eat. pose proof (V_ge (m+2)). up. up. end_ G. Qed.
+Lemma g_zero : ok_size true (m+1) a -> RG (m+2) 1 (a+1::l) -> RG (m+1) (V (m+1) + 1) (a::l).
+Proof.
+  intros O G. vs m Hm. unfold ok_size in O. replace (m+1+1) with (m+2) in O by lia.
+  replace (m+1+3) with (m+4) in O by lia. destruct O as [O|O]; [|destruct O as [O|O] ].
+  - ap g_bump. up. up. end_ G.
+  - ap g_mid; try (vs m Hm; lia). up. end_ G.
+  - ap g_upper; try (vs m Hm; lia). end_ G.
+Qed.
+End Many.
+
+(* four moves are all that a reader needs; where the counter is 1 or 3 after a reset block depends on its size *)
+Class Reader := { up : bool; RD : Z -> Z -> list Z -> Prop;
+  r_up m x l : 0 <= m -> pz l -> V m + 2 <= x -> RD (m+1) (x - V m - 1) l -> RD m x l;
+  r_turn m l x : 0 <= m -> pz l -> 1 <= x -> x + 1 <= V (m+2) -> RD (m+2) (x+2) l -> RD (m+2) x l;
+  r_eats m a l : 0 <= m -> 0 <= a -> pz l -> RD (m+2) (a+1) l -> RD (m+1) (V (m+1)) (a::l);
+  r_zero m a l : 0 <= m -> 0 <= a -> pz l -> ok_size up (m+1) a -> (forall x, x = 1 \/ x = 3 -> RD (m+2) x (a+1::l)) ->
+    RD (m+1) (V (m+1) + 1) (a::l) }.
+Class Fatals (R:Reader) := r_fatal : forall m a l, 0 <= m -> 0 <= a -> pz l -> 2 * V (m+4) <= a ->
+  RD (m+1) (V (m+1) + 1) (a::l).
+#[export] Instance goal_reader (G:Goal) : Reader := {| up := true; RD := RG; r_up := g_up;
+  r_turn m l x Hm Hl := g_turn m l Hm Hl x;
+  r_eats := g_eats; r_zero m a l Hm Ha Hl O K := g_zero m a l Hm Ha Hl O (K 1 (or_introl eq_refl)) |}.
+#[export] Instance goal_fatals (G:Goal) (F:Fat G) : Fatals (goal_reader G) :=
+  fun m a l Hm Ha Hl => g_fatal m a l Hm Ha Hl.
+Section Climb.
+Context {Rr : Reader}.
+Variables (m : Z) (l : list Z).
+Hypothesis (Hm : 0 <= m) (Hl : pz l).
 (* below its level the counter climbs to the level or one more *)
 Lemma r_climb x : 1 <= x <= V (m+2) -> RD (m+2) (if eqb (Z.odd x) (Z.odd (V (m+2))) then V (m+2) else
   V (m+2) + 1) l -> RD (m+2) x l.
@@ -142,23 +181,12 @@ Proof.
   induction k as [k IH] using (well_founded_induction Wf_nat.lt_wf). intros x H G ->.
   destruct (Z.eq_dec x (V (m+2))) as [E|E]; [rewrite E in *; now rewrite eqb_reflx in G|].
   assert (P : Z.odd (x+2) = Z.odd x) by (rewrite Z.odd_add; cbn; apply xorb_false_r).
-  apply r_turn; [lia|lia|]. destruct (Z.eq_dec (x+1) (V (m+2))) as [E'|E'].
-  - rewrite <-E', Z.odd_add in G. replace (eqb _ _) with false in G by (now destruct (Z.odd x)). end_ G.
+  apply r_turn; [exact Hm|exact Hl|lia|lia|]. destruct (Z.eq_dec (x+1) (V (m+2))) as [E'|E'].
+  - rewrite <-E', Z.odd_add in G. replace (eqb _ _) with false in G by (now destruct (Z.odd x)).
+    replace (x+2) with (x+1+1) by lia. exact G.
   - apply (IH (Z.to_nat (V (m+2) - (x+2)))); [lia|lia| |reflexivity]. now rewrite P.
 Qed.
-Lemma r_eats : RD (m+2) (a+1) l -> RD (m+1) (V (m+1)) (a::l).
-Proof. intro G. ap r_eat. pose proof (V_ge (m+2)). up. up. end_ G. Qed.
-Definition ok_size m a := a + 2 <= V (m+1) \/ (V (m+1) + 2 <= a /\ a + 3 <= V (m+3)) \/ (V (m+3) + 1 <= a /\
-  a + 2 <= 2 * V (m+3)).
-Lemma r_zero : ok_size (m+1) a -> RD (m+2) 1 (a+1::l) -> RD (m+1) (V (m+1) + 1) (a::l).
-Proof.
-  intros O G. vs m Hm. unfold ok_size in O. replace (m+1+1) with (m+2) in O by lia.
-  replace (m+1+3) with (m+4) in O by lia. destruct O as [O|O]; [|destruct O as [O|O] ].
-  - ap r_bump. up. up. end_ G.
-  - ap r_mid; try (vs m Hm; lia). up. end_ G.
-  - ap r_upper; try (vs m Hm; lia). end_ G.
-Qed.
-End Many.
+End Climb.
 
 (** ** Sizes *)
 Open Scope O_scope. Open Scope Z_scope.
@@ -242,12 +270,14 @@ End Size.
 
 (** ** Reading one block, by intervals for its size *)
 (* the precision 2^P, and bounds for the logarithms of 2, 3, 7 and of the common factor of the blocks *)
-Record Con := { cP : Z; cD : Z; t1 : Z; t2 : Z; h1 : Z; h2 : Z; s1 : Z; s2 : Z; b1 : Z; b2 : Z }.
+(* cu: large blocks may be reset *)
+Record Con := { cu : bool; cP : Z; cD : Z; t1 : Z; t2 : Z; h1 : Z; h2 : Z; s1 : Z; s2 : Z; b1 : Z; b2 : Z }.
 Definition pv m := negb (m mod 3 =? 0).
 Ltac cases H := repeat match type of H with (if ?b then _ else _) = _ => let Q := fresh "Q" in destruct b eqn:Q;
   [|] end;
   rewrite ?andb_true_iff, ?orb_true_iff, ?Z.leb_le in *.
 Section Read.
+Context {Rr : Reader}.
 Variable (C : Con) (e : Z).
 (* the counter x = a + c goes up until it fits its level: new level and parity; i is an interval for the size of a *)
 Definition ups m p (i:Z*Z) : option (Z*bool) :=
@@ -260,7 +290,7 @@ Definition ups m p (i:Z*Z) : option (Z*bool) :=
 (* the size is away from the exact ones and below the fatal ones *)
 Definition fine l (i:Z*Z) :=
   let (i1,i2) := i in let M := cD C * (l+1) in let M2 := M + 2 * cD C in
-  (i2 + e <=? M) || ((M + e <=? i1) && (i2 + e <=? M2)) || ((M2 + e <=? i1) && (i2 + e <=? M2 + t1 C)).
+  (i2 + e <=? M) || ((M + e <=? i1) && (i2 + e <=? M2)) || (cu C && (M2 + e <=? i1) && (i2 + e <=? M2 + t1 C)).
 (* the block of parity q is met at level l by a counter of parity p: level and parity after it *)
 Fixpoint zeros n l p q i :=
   match n with O => None | S n =>
@@ -270,7 +300,7 @@ Definition rd m p i q k := match ups m p i with Some (l,p) => zeros 3 l p q k | 
 
 Variable (E : Z).
 Hypothesis (HE : 0 <= E <= cP C) (He : e = 2^(cP C - E)) (HD : cD C = 2^cP C) (T1 : 0 <= t1 C) (T2 : 0 <= t2 C)
-  (L1 : Lw (cP C) #2 (t1 C)) (L2 : Uw (cP C) #2 (t2 C)).
+  (L1 : Lw (cP C) #2 (t1 C)) (L2 : Uw (cP C) #2 (t2 C)) (HU : cu C = true -> up = true).
 Definition Sz (i:Z*Z) a := 0 < a /\ Lw (cP C) (s5 * #a) (fst i + 3 * cD C) /\ Uw (cP C) (s5 * #a) (snd i + 3 * cD C).
 Lemma L0 : Lw (cP C) #1 0 /\ Uw (cP C) #1 0.
 Proof. unfold Lw, Uw. rewrite pw_1. split; apply ole_refl. Qed.
@@ -312,7 +342,8 @@ Proof. intros H Hl Hx G. rewrite <-pv_V in G by lia. replace m with (m-2+2) in *
 Lemma r_eats' m a l : 1 <= m -> 0 <= a -> pz l -> RD (m+1) (a+1) l -> RD m (V m) (a::l).
 Proof. intros H Ha Hl G. replace m with (m-1+1) at 1 2 by lia. apply r_eats; try assumption; try lia.
   now replace (m-1+2) with (m+1) by lia. Qed.
-Lemma r_zero' m a l : 1 <= m -> 0 <= a -> pz l -> ok_size m a -> RD (m+1) 1 (a+1::l) -> RD m (V m + 1) (a::l).
+Lemma r_zero' m a l : 1 <= m -> 0 <= a -> pz l -> ok_size up m a ->
+  (forall x, x = 1 \/ x = 3 -> RD (m+1) x (a+1::l)) -> RD m (V m + 1) (a::l).
 Proof.
   intros H Ha Hl O G. pose proof (r_zero (m-1) a l) as R. replace (m-1+1) with m in R by lia.
   replace (m-1+2) with (m+1) in R by lia.
@@ -347,18 +378,20 @@ Proof.
       replace (m+1+1) with (m+2) by lia.
       apply r_up; try assumption; try lia. now replace (m+2+1) with (m+3) by lia.
 Qed.
-Lemma fine_sound l i a c : Sz i a -> 2*E + 40 <= l -> 0 <= c <= 6 -> fine l i = true -> ok_size l (a+c).
+Lemma fine_sound l i a c : Sz i a -> 2*E + 40 <= l -> 0 <= c <= 6 -> fine l i = true -> ok_size up l (a+c).
 Proof.
   intros I Hl Hc H. destruct i as [i1 i2]. unfold fine in H. unfold ok_size.
-  rewrite !orb_true_iff, !andb_true_iff, !Z.leb_le in H. destruct H as [H|H]; [destruct H as [H|H]|].
+  rewrite !orb_true_iff, !andb_true_iff, !Z.leb_le in H.
+    destruct H as [H|H]; [destruct H as [H|H]|destruct H as [ [U H'] H] ].
   - pose proof (c_lt _ _ (l+1) I ltac:(lia) H). lia.
   - pose proof (c_gt _ _ (l+1) I ltac:(lia) (proj1 H)). pose proof (c_lt _ _ (l+3) I ltac:(lia) ltac:(cbn; lia)). lia.
-  - pose proof (c_gt _ _ (l+3) I ltac:(lia) ltac:(cbn; lia)).
-    pose proof (c_lt2 _ _ (l+3) I ltac:(lia) ltac:(cbn; lia)). lia.
+  - pose proof (c_gt _ _ (l+3) I ltac:(lia) ltac:(cbn; lia)). pose proof (HU U).
+    pose proof (c_lt2 _ _ (l+3) I ltac:(lia) ltac:(cbn; lia)). right. right. split; [assumption|lia].
 Qed.
 Lemma zeros_sound k b : Sz k b -> forall n l p q x c m' p', 2*E + 40 <= l -> 1 <= x <= V l -> Z.odd x = p ->
   Z.odd (b+c) = q -> 0 <= c -> c + Z.of_nat n <= 6 ->
-  zeros n l p q k = Some (m',p') -> exists c', 1 <= c' <= c + Z.of_nat n /\ Z.odd (b+c') = p' /\ l < m' /\
+  zeros n l p q k = Some (m',p') -> exists c', c' = c + (m' - l) /\ 1 <= c' <= c + Z.of_nat n /\ Z.odd (b+c') = p' /\ l
+    < m' /\
     forall L, pz L -> RD m' (b+c') L -> RD l x (b+c::L).
 Proof.
   intros I. pose proof (proj1 I) as B. induction n as [|n IH]; intros l p q x c m' p' Hl Hx Hp Hq Hc Hn H;
@@ -369,13 +402,18 @@ Proof.
     assert (pz (b+c::L)) by (constructor; [lia|exact HL]).
     apply r_climb'; try assumption; try lia. rewrite Hp, Q. apply r_eats'; try assumption; try lia.
     now replace (b+c+1) with (b+(c+1)) by lia.
-  - destruct (fine l k) eqn:F; [|discriminate]. pose proof (V_pos l ltac:(lia)) as M.
-    apply (IH _ _ _ 1 (c+1)) in H; try lia; try assumption; try reflexivity. destruct H as (c' & H1 & H2 & H3 & H4).
+  - destruct (fine l k) eqn:F; [|discriminate].
+    pose proof (V_rec (l-2) ltac:(lia)) as R0. pose proof (V_pos (l-3) ltac:(lia)) as R1.
+      pose proof (V_pos (l-2) ltac:(lia)) as R2.
+    replace (l-2+2) with l in R0 by lia. replace (l-3+1) with (l-2) in R1 by lia.
+    pose proof (V_S l ltac:(lia)) as M. pose proof (fun x X O => IH (l+1) true (negb q) x (c+1) m' p' ltac:(lia) X O Q1
+      ltac:(lia) ltac:(lia) H) as IH'.
+    destruct (IH' 1 ltac:(lia) eq_refl) as (c' & E' & H1 & H2 & H3 & H4).
+    destruct (IH' 3 ltac:(lia) eq_refl) as (c1 & E1 & _ & _ & _ & H5). rewrite E1, <-E' in H5.
     exists c'. repeat split; try lia; [exact H2|].
     intros L HL G. assert (pz (b+c::L)) by (constructor; [lia|exact HL]). apply r_climb'; try assumption; try lia.
-    rewrite Hp, Q.
-    apply r_zero'; try assumption; try lia; [apply (fine_sound l k); try assumption; lia|]. specialize (H4 L HL G).
-    now replace (b+c+1) with (b+(c+1)) by lia.
+    rewrite Hp, Q. apply r_zero'; try assumption; try lia; [apply (fine_sound l k); try assumption; lia|].
+    replace (b+c+1) with (b+(c+1)) by lia. intros x' [->| ->]; [apply H4|apply H5]; assumption.
 Qed.
 (* one block *)
 Lemma rd_sound m p i q k a b c m' p' : Sz i a -> Sz k b -> 2*E + 40 <= m -> 1 <= c <= 3 -> Z.odd (a+c) = p ->
@@ -385,7 +423,7 @@ Proof.
   intros Ia Ib Hm Hc Hp Hq H. unfold rd in H. destruct (ups m p i) as [ [l p1]|] eqn:U; [|discriminate].
   apply (ups_sound _ _ _ a c) in U; try assumption; try lia. destruct U as (x & X1 & X2 & X3 & X4).
   apply (zeros_sound k b Ib 3 _ _ _ x 0) in H; try assumption; try lia; [|now rewrite Z.add_0_r].
-  destruct H as (c' & H1 & H2 & H3 & H4). exists c'. repeat split; try lia; [exact H2|]. intros L HL G.
+  destruct H as (c' & _ & H1 & H2 & H3 & H4). exists c'. repeat split; try lia; [exact H2|]. intros L HL G.
   pose proof (proj1 Ib). rewrite Z.add_0_r in H4.
   apply X4; [constructor; [lia|exact HL]|apply H4; assumption].
 Qed.
@@ -424,20 +462,22 @@ Lemma Uw_mono A B r : nn A -> (A <= B)%O -> Uw P B r -> Uw P A r.
 Proof. unfold Uw. intros N H G. eapply ole_trans; [|exact G]. now apply ole_pw. Qed.
 End Log.
 (* the constants are right for lo and hi *)
-Record Ok C lo hi := {
+Record Ok {R:Reader} C lo hi := {
   oP : 0 <= cP C; oD : cD C = 2^cP C; olo : 0 < lo; olh : lo <= hi;
   ot1 : 0 <= t1 C; oL1 : Lw (cP C) #2 (t1 C); ot2 : 0 <= t2 C; oL2 : Uw (cP C) #2 (t2 C);
   oh1 : 0 <= h1 C; oL3 : Lw (cP C) #3 (h1 C); oh2 : 0 <= h2 C; oL4 : Uw (cP C) #3 (h2 C);
   os1 : 0 <= s1 C; oL5 : Lw (cP C) #7 (s1 C); os2 : 0 <= s2 C; oL6 : Uw (cP C) #7 (s2 C);
   ob1 : 0 <= b1 C + 3 * cD C; oL7 : Lw (cP C) (s5 * #lo) (b1 C + 3 * cD C);
-  ob2 : 0 <= b2 C + 3 * cD C; oL8 : Uw (cP C) (s5 * #hi) (b2 C + 3 * cD C) }.
+  ob2 : 0 <= b2 C + 3 * cD C; oL8 : Uw (cP C) (s5 * #hi) (b2 C + 3 * cD C);
+  oU : cu C = true -> up = true }.
 Section Seg.
+Context {Rr : Reader}.
 Variables (C : Con) (lo hi : Z).
 Hypothesis (H : Ok C lo hi).
 Definition Bl f i a := fz f * 2^i * lo <= a <= fz f * 2^i * hi.
 Lemma iv_Sz f i a : 0 <= i -> Bl f i a -> Sz C (iv C f i) a.
 Proof.
-  intros Hi [A1 A2]. destruct H as [G1 G2 G3 G4 G5 G6 G7 G8 G9 G10 G11 G12 G13 G14 G15 G16 G17 G18 G19 G20].
+  intros Hi [A1 A2]. destruct H as [G1 G2 G3 G4 G5 G6 G7 G8 G9 G10 G11 G12 G13 G14 G15 G16 G17 G18 G19 G20 G21].
   pose proof (Z.pow_pos_nonneg 2 i ltac:(lia) Hi) as P2.
   assert (Hf : 1 <= fz f) by (destruct f; cbn; lia).
   assert (Q : 0 < fz f * 2^i) by nia. assert (Q1 : 0 < fz f * 2^i * lo) by nia.
@@ -499,7 +539,8 @@ Proof.
   apply ups_ge in U. apply zeros_ge in Q. lia. }
   split; [|exact M]. split; [split; [lia|exact Hi]|]. intros l L (b & -> & Hb & Hq) HL R.
   assert (B0 : 0 < b) by (apply (iv_Sz f i b Hi Hb)). split; [pzs|]. intros a c Hc Hp Ha.
-  destruct (rd_sound C e E HE He (oD _ _ _ H) (ot1 _ _ _ H) (ot2 _ _ _ H) (oL1 _ _ _ H) (oL2 _ _ _ H) m p (iv C f0 i0)
+  destruct (rd_sound C e E HE He (oD _ _ _ H) (ot1 _ _ _ H) (ot2 _ _ _ H) (oL1 _ _ _ H) (oL2 _ _ _ H) (oU _ _ _ H) m p
+    (iv C f0 i0)
     q (iv C f i) a b c m' p'
     ltac:(apply iv_Sz; assumption) ltac:(apply iv_Sz; assumption) ltac:(lia) Hc Hp Hq Q) as (c' & C1 & C2 & C3 & C4).
   cbn [List.app]. apply C4; [exact HL|]. apply R; assumption.
@@ -541,6 +582,7 @@ Ltac bools := rewrite ?andb_true_iff, ?orb_true_iff, ?andb_false_iff, ?orb_false
   ?Z.eqb_neq, ?Z.ltb_lt, ?Z.ltb_ge in *.
 
 Section Big.
+Context {Rr : Reader}.
 Variables (C : Con) (lo hi E e G0 : Z).
 Hypothesis (H : Ok C lo hi) (HE : 0 <= E <= cP C) (He : e = 2^(cP C - E)) (HG : 2*E + 40 <= G0).
 Hypothesis (B12 : b1 C <= b2 C) (T12 : t1 C <= t2 C) (H12 : h1 C <= h2 C) (H22 : h2 C <= 2 * t2 C).
@@ -669,6 +711,7 @@ Lemma all_good (Good:cell -> Prop) cs fl : Forall2 (fun c (b:bool) => b = true -
 Proof. induction 1 as [|c b l l' K _ IH]; [intros _ c []|]. cbn [forallb]. rewrite andb_true_iff.
   intros [K1 K2] c' [->|Hc]; [exact (K K1)|exact (IH K2 c' Hc)]. Qed.
 Section Tab.
+Context {Rr : Reader}.
 Variables (C : Con) (lo hi E e G0 : Z).
 Hypothesis (H : Ok C lo hi) (HE : 0 <= E <= cP C) (He : e = 2^(cP C - E)) (HG : 2*E + 40 <= G0).
 Hypothesis (B12 : b1 C <= b2 C) (T12 : t1 C <= t2 C) (H12 : h1 C <= h2 C) (H22 : h2 C <= 2 * t2 C).
@@ -688,7 +731,8 @@ Proof.
     lia.
 Qed.
 Lemma fine_mono l i j : sub i j -> fine C e l j = true -> fine C e l i = true.
-Proof. destruct i as [i1 i2], j as [j1 j2]. unfold sub, fine. cbn [fst snd]. intros S K. bools. lia. Qed.
+Proof. destruct i as [i1 i2], j as [j1 j2]. unfold sub, fine. cbn [fst snd]. intros S K.
+  destruct (cu C); cbn [andb] in *; rewrite ?orb_false_r in *; bools; lia. Qed.
 Lemma zeros_mono i j : sub i j -> forall n l p q r, zeros C e n l p q j = Some r -> zeros C e n l p q i = Some r.
 Proof.
   intros S. induction n as [|n IH]; intros l p q r K; [discriminate|]. cbn [zeros] in *.
@@ -718,7 +762,8 @@ Proof.
 Qed.
 Lemma fine_shift u m i : fine C e (m+3*u) (sh u i) = fine C e m i.
 Proof.
-  destruct i as [i1 i2]. unfold fine, sh. cbn [fst snd]. repeat first [apply leb_eq; ring | apply f_equal2].
+  destruct i as [i1 i2]. unfold fine, sh. cbn [fst snd].
+    repeat first [apply leb_eq; ring | apply f_equal2 | reflexivity].
 Qed.
 Lemma zeros_shift u i : forall n l p q, zeros C e n (l+3*u) p q (sh u i) = shr u (zeros C e n l p q i).
 Proof.
