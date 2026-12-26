@@ -7,9 +7,8 @@
    halts_of_run : run n init = Halt -> halts tm c0.     (no axioms)
 
    This file does NOT prove that the machine halts: the hypothesis is not evaluated here. An exact run outside Coq (C++, 26 December 2026)
-   reaches the halt in the phase after phase 3,249,997, when the list has 42,852 large numbers of up to 1.3 million bits. [run], extracted
-   to OCaml (Run_1RB1RF_1LC0LA_Extraction.v), gives the same lists from blank tape up to phase 20,000, and from the saved state at phase 3,249,990
-   the same list at phase 3,249,997 and Halt in the next phase. The phases in between were followed by the C++ program only.
+   reaches the halt in the phase after phase 3,249,997, when the list has 42,852 large numbers of up to 1.3 million bits.
+   Run_1RB1RF_1LC0LA_Phases.v has a program that does up to 24 phases at once, for that run.
 
    The token rules are DeepMind's; they are proved here from the machine's table. *)
 From BusyCoq Require Import Individual62.
@@ -271,9 +270,12 @@ Qed.
 
 (* The same tapes with long runs as numbers, and one program on them. *)
 Open Scope N_scope.
-Inductive I := K (x:T) | A (n:N) | B (n:N) | U (n:N).
+(* E: a part of the tape that is not looked at; rho says what is there *)
+Inductive I := K (x:T) | A (n:N) | B (n:N) | U (n:N) | E (i:bool).
+Section Rho.
+Variable rho : bool -> list T.
 Fixpoint de (l:list I) : list T := match l with
-  | [] => [] | K x::l => x::de l | A n::l => a #n (de l) | B n::l => b #n (de l) | U n::l => u #n (de l) end.
+  | [] => [] | K x::l => x::de l | A n::l => a #n (de l) | B n::l => b #n (de l) | U n::l => u #n (de l) | E i::_ => rho i end.
 Definition rA n l := if n =? 0 then l else match l with A m::l => A (n+m)::l | _ => A n::l end.
 Definition rB n l := if n =? 0 then l else match l with B m::l => B (n+m)::l | _ => B n::l end.
 Definition rU n l := if n =? 0 then l else match l with U m::l => U (n+m)::l | _ => U n::l end.
@@ -329,31 +331,31 @@ Ltac ok := cbn [de dec]; rewrite ?rA_ok, ?rU_ok, ?outI_ok.
 Lemma block_ok l s n k X g Fs c : parse l = Some (s,n,k,X) -> block (s,n,k,X) g Fs = Some c ->
   To (dec (Bm,l,K o::K o::U g::Fs)) (dec c).
 Proof.
-  intros P E. cbn [dec de]. rewrite (parse_ok _ _ _ _ _ P). unfold block in E.
-  destruct (N.leb_spec 1 n), (N.leb_spec 2 k); try discriminate E; cbn [andb] in E.
+  intros P Eq. cbn [dec de]. rewrite (parse_ok _ _ _ _ _ P). unfold block in Eq.
+  destruct (N.leb_spec 1 n), (N.leb_spec 2 k); try discriminate Eq; cbn [andb] in Eq.
   pose proof (blk_ok s n k g (de X) (de Fs) ltac:(assumption) ltac:(assumption)) as R; cbv zeta in R.
   destruct (blk s n k g) as [[[s' G] g']|[M k']].
-  - injection E as <-. ok. exact R.
+  - injection Eq as <-. ok. exact R.
   - destruct R as [HM R]. pose proof (N.div2_odd M) as EM.
-    destruct Fs as [|[[]| | |] Fs]; try discriminate E.
-    + injection E as <-. eapply To_trans; [exact R|]. unfold V. cbn [rep de].
+    destruct Fs as [|[[]| | | |] Fs]; try discriminate Eq.
+    + injection Eq as <-. eapply To_trans; [exact R|]. unfold V. cbn [rep de].
       destruct (N.odd M); cbn [N.b2n] in EM; ok.
       * replace (#M-2)%nat with (2*(#(N.div2 M)-1)+1)%nat by lia. replace #(N.div2 M) with (#(N.div2 M)-1+1)%nat at 2 by lia. apply headOutOdd.
       * replace (#M-2)%nat with (2*#(N.div2 M-1))%nat by lia. apply headOutEven.
-    + destruct Fs as [|[[]| | |] [|[| | |q] r]]; try discriminate E.
-      destruct (N.eqb_spec q 0); [discriminate E|]. injection E as <-. eapply To_trans; [exact R|]. unfold V; cbn [rep]. ok.
+    + destruct Fs as [|[[]| | | |] [|[| | |q|] r]]; try discriminate Eq.
+      destruct (N.eqb_spec q 0); [discriminate Eq|]. injection Eq as <-. eapply To_trans; [exact R|]. unfold V; cbn [rep]. ok.
       replace #q with (1+#(q-1))%nat by lia. eapply To_trans; [apply runOut|].
       replace (2+(#M-2))%nat with #M by lia. apply To_refl.
 Qed.
 Lemma first_ok l m c : first l m = Some c -> To (dec (Bm,l,[K o;K o;U m])) (dec c).
 Proof.
-  unfold first; intro E. destruct l as [|[[]|k| |] X]; try discriminate E.
-  - destruct X as [|[[]| | |] [|[|k| |] X]]; try discriminate E.
-    destruct (N.leb_spec k 1); [discriminate E|]. injection E as <-. ok.
+  unfold first; intro Eq. destruct l as [|[[]|k| | |] X]; try discriminate Eq.
+  - destruct X as [|[[]| | | |] [|[|k| | |] X]]; try discriminate Eq.
+    destruct (N.leb_spec k 1); [discriminate Eq|]. injection Eq as <-. ok.
     replace #k with (2+#(k-2))%nat by lia. rewrite rep_add. replace #(3+m) with (3+#m)%nat by lia. apply headTwo.
-  - destruct (N.eqb_spec k 0), (N.eqb_spec m 0); try discriminate E; cbn [orb] in E.
+  - destruct (N.eqb_spec k 0), (N.eqb_spec m 0); try discriminate Eq; cbn [orb] in Eq.
     pose proof (N.div_eucl_spec k 3) as Q. pose proof (N.mod_lt k 3 ltac:(lia)) as L. unfold N.modulo in L.
-    destruct (N.div_eucl k 3) as [q r]; cbn [snd] in L. injection E as <-. ok.
+    destruct (N.div_eucl k 3) as [q r]; cbn [snd] in L. injection Eq as <-. ok.
     replace #k with (3*#q+#r)%nat by lia. replace #m with (1+(#m-1))%nat by lia. eapply To_trans; [apply headCycs|].
     assert (r = 0 \/ r = 1 \/ r = 2) as [ -> | [ -> | -> ] ] by lia; cbn [N.eqb Pos.eqb].
     + replace #(4*q+m+0) with (1+(#m-1)+4*#q)%nat by lia. apply To_refl.
@@ -362,25 +364,26 @@ Proof.
 Qed.
 Lemma mac_ok c c' : mac c = Some c' -> To (dec c) (dec c').
 Proof.
-  destruct c as [[[] l] r]; unfold mac; intro E; try discriminate E.
-  - destruct l as [|[[]| | |] l]; try discriminate E. destruct l as [|[[]| |n|] X]; try discriminate E.
-    + destruct r as [|[[]| | |] [|[| | |p] Fs]]; try discriminate E.
-      destruct (N.eqb_spec p 0); [discriminate E|]. replace p with (1+(p-1)) at 1 by lia.
-      destruct Fs as [|[[]| | |] Fs]; try discriminate E.
-      * injection E as <-. ok. rewrite repN. exact (backLast #(p-1) (de X)).
-      * destruct Fs as [|[[]| | |] [|[| | |q] r]]; try discriminate E. destruct (N.eqb_spec q 0); [discriminate E|].
-        injection E as <-. replace q with (1+(q-1)) at 1 by lia. ok. rewrite !repN. exact (back #(p-1) #(q-1) (de X) (de r)).
-    + destruct n as [|[[]|[]|]]; try discriminate E. destruct X as [|[[]| | |] X], r; try discriminate E.
-      injection E as <-. apply (headIn (de X)).
-  - destruct r as [|[[]| | |] [|[[]| | |] [|[| | |g] Fs]]]; try discriminate E.
+  destruct c as [[[] l] r]; unfold mac; intro Eq; try discriminate Eq.
+  - destruct l as [|[[]| | | |] l]; try discriminate Eq. destruct l as [|[[]| |n| |] X]; try discriminate Eq.
+    + destruct r as [|[[]| | | |] [|[| | |p|] Fs]]; try discriminate Eq.
+      destruct (N.eqb_spec p 0); [discriminate Eq|]. replace p with (1+(p-1)) at 1 by lia.
+      destruct Fs as [|[[]| | | |] Fs]; try discriminate Eq.
+      * injection Eq as <-. ok. rewrite repN. exact (backLast #(p-1) (de X)).
+      * destruct Fs as [|[[]| | | |] [|[| | |q|] r]]; try discriminate Eq. destruct (N.eqb_spec q 0); [discriminate Eq|].
+        injection Eq as <-. replace q with (1+(q-1)) at 1 by lia. ok. rewrite !repN. exact (back #(p-1) #(q-1) (de X) (de r)).
+    + destruct n as [|[[]|[]|]]; try discriminate Eq. destruct X as [|[[]| | | |] X], r; try discriminate Eq.
+      injection Eq as <-. apply (headIn (de X)).
+  - destruct r as [|[[]| | | |] [|[[]| | | |] [|[| | |g|] Fs]]]; try discriminate Eq.
     destruct (parse l) as [[[[s n] k] X]|] eqn:P; [eapply block_ok; eassumption|].
-    destruct Fs; [apply first_ok; exact E|discriminate E].
+    destruct Fs; [apply first_ok; exact Eq|discriminate Eq].
 Qed.
 
 (* Everything else: the token rules one at a time, on the first tokens of each side. *)
 Fixpoint tk (n:nat) (l:list I) : list T * list I := match l with
   | [] => ([],[])
   | K x::l' => match n with 0%nat => ([],l) | Datatypes.S n => let '(p,q) := tk n l' in (x::p,q) end
+  | E i::l => ([],E i::l)
   | A m::l => if m =? 0 then tk n l else ([o;z;t],rA (m-1) l)
   | B m::l => if m =? 0 then tk n l else if m =? 1 then let '(p,q) := tk (n-2) l in (o::z::p,q) else ([o;z;o;z],rB (m-2) l)
   | U m::l => if m =? 0 then tk n l else ([z;z;o;o],rU (m-1) l) end.
@@ -412,21 +415,22 @@ Lemma repS w n l : n <> 0 -> rep w #n l = w ++ rep w #(n-1) l.
 Proof. intro. replace #n with (Datatypes.S #(n-1)) by lia. reflexivity. Qed.
 Lemma tk_ok l : forall n, let '(p,q) := tk n l in de l = p ++ de q.
 Proof.
-  induction l as [|[x|m|m|m] l IH]; intros; cbn [tk]; [reflexivity|..].
+  induction l as [|[x|m|m|m|m] l IH]; intros; cbn [tk]; [reflexivity|..].
   - destruct n; [reflexivity|]. specialize (IH n). destruct (tk n l). cbn. congruence.
   - destruct (N.eqb_spec m 0); [subst; apply IH|]. rewrite rA_ok. cbn [de]. rewrite repS by assumption. reflexivity.
   - destruct (N.eqb_spec m 0); [subst; apply IH|]. destruct (N.eqb_spec m 1).
     + subst. specialize (IH (n-2)%nat). destruct (tk (n-2) l). change (o::z::de l = o::z::l0 ++ de l1). congruence.
     + rewrite rB_ok. cbn [de]. rewrite repS, repS by lia. replace (m-1-1) with (m-2) by lia. reflexivity.
   - destruct (N.eqb_spec m 0); [subst; apply IH|]. rewrite rU_ok. cbn [de]. rewrite repS by assumption. reflexivity.
+  - reflexivity.
 Qed.
 Lemma ks_ok p l : de (ks p l) = p ++ de l. Proof. induction p; cbn; congruence. Qed.
 Lemma reL_ok l : de (reL l) = de l.
 Proof.
   enough (IH:forall n l, (length l <= n)%nat -> de (reL l) = de l) by (eapply IH; apply le_n). clear l.
-  induction n as [|n IH]; intros [|[x|m|m|m] l] Hn; try reflexivity; [cbn in Hn; lia|]. cbn [length] in Hn. destruct x; try (cbn; f_equal; apply IH; cbn [length] in *; lia).
-  destruct l as [|[[]|m|m|m] l]; try reflexivity; try (cbn; do 2 f_equal; apply IH; cbn [length] in *; lia).
-  destruct l as [|[[]|m|m|m] l]; try reflexivity.
+  induction n as [|n IH]; intros [|[x|m|m|m|m] l] Hn; try reflexivity; [cbn in Hn; lia|]. cbn [length] in Hn. destruct x; try (cbn; f_equal; apply IH; cbn [length] in *; lia).
+  destruct l as [|[[]|m|m|m|m] l]; try reflexivity; try (cbn; do 2 f_equal; apply IH; cbn [length] in *; lia).
+  destruct l as [|[[]|m|m|m|m] l]; try reflexivity.
   all: match goal with
     | |- de (reL (_::_::K t::?l)) = _ => change (de (rA 1 (reL l)) = o::z::t::de l); rewrite rA_ok, IH by (cbn [length] in *; lia); reflexivity
     | |- de (reL (K o::K o::?l)) = _ => change (o::de (reL (K o::l)) = o::de (K o::l)); rewrite IH by (cbn [length] in *; lia); reflexivity
@@ -435,9 +439,9 @@ Qed.
 Lemma reR_ok l : de (reR l) = de l.
 Proof.
   enough (IH:forall n l, (length l <= n)%nat -> de (reR l) = de l) by (eapply IH; apply le_n). clear l.
-  induction n as [|n IH]; intros [|[x|m|m|m] l] Hn; try reflexivity; [cbn in Hn; lia|]. cbn [length] in Hn. destruct x; try (cbn; f_equal; apply IH; cbn [length] in *; lia).
-  assert (E:forall l, reR (K z::l) = match l with K z::K o::K o::l => rU 1 (reR l) | _ => K z::reR l end) by (intros [|[[]| | |] [|[[]| | |] [|[[]| | |] ]]]; reflexivity).
-  rewrite E. destruct l as [|[[]| | |] [|[[]| | |] [|[[]| | |] l]]]; try (cbn [de]; f_equal; apply IH; cbn [length] in *; lia).
+  induction n as [|n IH]; intros [|[x|m|m|m|m] l] Hn; try reflexivity; [cbn in Hn; lia|]. cbn [length] in Hn. destruct x; try (cbn; f_equal; apply IH; cbn [length] in *; lia).
+  assert (E:forall l, reR (K z::l) = match l with K z::K o::K o::l => rU 1 (reR l) | _ => K z::reR l end) by (intros [|[[]| | | |] [|[[]| | | |] [|[[]| | | |] ]]]; reflexivity).
+  rewrite E. destruct l as [|[[]| | | |] [|[[]| | | |] [|[[]| | | |] l]]]; try (cbn [de]; f_equal; apply IH; cbn [length] in *; lia).
   rewrite rU_ok, IH by (cbn [length] in *; lia). reflexivity.
 Qed.
 Lemma step_app m p q m' p' q' l r : step (m,p,q) = Some (m',p',q') ->
@@ -455,10 +459,10 @@ Qed.
 Lemma sweep_ok c c' : sweep c = Some c' -> To (dec c) (dec c').
 Proof.
   destruct c as [[[] l] r]; unfold sweep; intro E; try discriminate E.
-  all: destruct l as [|[[]| | |] X]; try discriminate E.
-  - destruct r as [|[[]| | |] [|[[]| | |] [|[[]| | |] [|[[]| | |] [|[| | |n] r]]]]]; try discriminate E.
+  all: destruct l as [|[[]| | | |] X]; try discriminate E.
+  - destruct r as [|[[]| | | |] [|[[]| | | |] [|[[]| | | |] [|[[]| | | |] [|[| | |n|] r]]]]]; try discriminate E.
     destruct (N.eqb_spec n 0); [discriminate E|]. injection E as <-. cbn [dec de]. rewrite rB_ok, N2Nat.inj_mul. apply backR.
-  - destruct X as [|[| |n|] X]; try discriminate E. destruct r as [|[[]| | |] [|[[]| | |] r]]; try discriminate E.
+  - destruct X as [|[| |n| |] X]; try discriminate E. destruct r as [|[[]| | | |] [|[[]| | | |] r]]; try discriminate E.
     destruct (N.leb_spec n 1); [discriminate E|]. injection E as <-. pose proof (N.div2_odd n) as En. cbn [dec de]. rewrite rU_ok.
     replace #n with (2*#(N.div2 n)+#(N.b2n (N.odd n)))%nat by lia. rewrite rep_add. eapply To_trans; [apply sweepB|].
     destruct (N.odd n); apply To_refl.
@@ -488,10 +492,11 @@ Proof.
   apply (J next (fun c => match run n c with Go c => run n c | e => e end)); [apply next_ok|apply J; assumption].
 Qed.
 Definition init : Ci := (Rm,[K z],[K o]).
-Lemma start : c0 -[tm]->* sem (dec init).
+End Rho.
+Lemma start rho : c0 -[tm]->* sem (dec rho init).
 Proof. do 12 (first [solve [apply evstep_refl'; cbn; rewrite <- ?const_unfold; reflexivity] | eapply evstep_step; [first [apply @step_left; reflexivity|apply @step_right; reflexivity]|cbn]]). Qed.
 Theorem halts_of_run n : run n init = Halt -> halts tm c0.
-Proof. intro E. pose proof (run_ok n init) as G. rewrite E in G. eapply halts_evstep; [exact G|apply start]. Qed.
+Proof. intro E. pose proof (run_ok (fun _ => []) n init) as G. rewrite E in G. eapply halts_evstep; [exact G|apply start]. Qed.
 
 (* a small run inside Coq: 2^19 steps, a little over 3,000 phases, without a halt *)
 Example run_small : match run 524288 init with Go _ => true | _ => false end = true.
