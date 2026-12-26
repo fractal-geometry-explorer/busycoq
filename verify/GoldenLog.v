@@ -19,7 +19,8 @@ Infix "-" := osub : O_scope.
 Notation "- x" := (oopp x) : O_scope.
 Notation "# z" := (ofz z) (at level 5, format "# z").
 Notation φ := ((0,1):Zφ).
-Ltac opair := repeat match goal with x : Zφ |- _ => destruct x end; unfold osub, oadd, oopp, omul, ofz; cbn [fst snd]; f_equal; ring.
+Ltac opair := repeat match goal with x : Zφ |- _ => destruct x end; unfold osub, oadd, oopp, omul, ofz; cbn [fst snd];
+  f_equal; ring.
 Lemma ofz_add a b : #(a+b) = (#a + #b)%O. Proof. opair. Qed.
 Lemma ofz_mul a b : #(a*b) = (#a * #b)%O. Proof. opair. Qed.
 Lemma ofz_sub a b : #(a-b) = (#a - #b)%O. Proof. opair. Qed.
@@ -28,7 +29,8 @@ Lemma O_ring : ring_theory #0 #1 oadd omul osub oopp eq.
 Proof. constructor; intros; opair. Qed.
 Lemma O_morph : ring_morph #0 #1 oadd omul osub oopp (@eq Zφ) 0 1 Z.add Z.mul Z.sub Z.opp Z.eqb ofz.
 Proof. constructor; intros; try reflexivity; try opair. now apply Z.eqb_eq in H as ->. Qed.
-Ltac Zcst t := match t with ofz ?z => match isZcst z with true => z | _ => constr:(InitialRing.NotConstant) end | _ => constr:(InitialRing.NotConstant) end.
+Ltac Zcst t := match t with ofz ?z => match isZcst z with true => z | _ => constr:(InitialRing.NotConstant) end | _ =>
+  constr:(InitialRing.NotConstant) end.
 Add Ring Oring : O_ring (morphism O_morph, constants [Zcst]).
 
 (* x is not negative: both coordinates of some x φ^n are not negative *)
@@ -44,7 +46,8 @@ Proof. induction b; [now rewrite Nat.mul_0_r|]. rewrite Nat.mul_succ_r, Nat.add_
 Lemma pw_dist x y n : pw (x*y) n = (pw x n * pw y n)%O.
 Proof. induction n; cbn [pw]; [ring|rewrite IHn; ring]. Qed.
 Lemma pw_ofz z n : pw #z n = #(z ^ Z.of_nat n).
-Proof. induction n; [reflexivity|]. cbn [pw]. rewrite IHn, <-ofz_mul, Nat2Z.inj_succ, Z.pow_succ_r by lia. reflexivity. Qed.
+Proof. induction n; [reflexivity|]. cbn [pw]. rewrite IHn, <-ofz_mul, Nat2Z.inj_succ, Z.pow_succ_r by lia.
+  reflexivity. Qed.
 Lemma pw_1 n : pw #1 n = #1.
 Proof. rewrite pw_ofz, Z.pow_1_l by lia. reflexivity. Qed.
 Lemma co_mul x y : co x -> co y -> co (x*y)%O.
@@ -54,11 +57,14 @@ Proof. induction n; [split; cbn; lia|]. apply co_mul; [split; cbn; lia|exact IHn
 Lemma co_nn x : co x -> nn x.
 Proof. exists 0%nat. cbn [pw]. replace (x * #1)%O with x by ring. exact H. Qed.
 Lemma nn_ge x n k : co (x * pw φ n)%O -> co (x * pw φ (n+k))%O.
-Proof. intro H. rewrite pw_add. replace (x * (pw φ n * pw φ k))%O with (x * pw φ n * pw φ k)%O by ring. apply co_mul, co_φ. exact H. Qed.
+Proof. intro H. rewrite pw_add. replace (x * (pw φ n * pw φ k))%O with (x * pw φ n * pw φ k)%O by ring.
+  apply co_mul, co_φ. exact H. Qed.
 Lemma nn_add x y : nn x -> nn y -> nn (x+y)%O.
 Proof.
-  intros [n Hn] [m Hm]. exists (n+m)%nat. apply (nn_ge _ _ m) in Hn. apply (nn_ge _ _ n) in Hm. rewrite (Nat.add_comm m n) in Hm.
-  replace ((x+y) * pw φ (n+m))%O with (x * pw φ (n+m) + y * pw φ (n+m))%O by ring. unfold co, oadd in *; cbn [fst snd]. lia.
+  intros [n Hn] [m Hm]. exists (n+m)%nat. apply (nn_ge _ _ m) in Hn. apply (nn_ge _ _ n) in Hm.
+  rewrite (Nat.add_comm m n) in Hm.
+  replace ((x+y) * pw φ (n+m))%O with (x * pw φ (n+m) + y * pw φ (n+m))%O by ring.
+  unfold co, oadd in *; cbn [fst snd]. lia.
 Qed.
 Lemma nn_mul x y : nn x -> nn y -> nn (x*y)%O.
 Proof.
@@ -78,7 +84,8 @@ Qed.
 (* one of x and -x is not negative *)
 Lemma nn_total x : nn x \/ nn (-x)%O.
 Proof.
-  destruct x as [p q]. enough (H : forall k p q, Z.abs p + Z.abs q < k -> nn (p,q) \/ nn (-(p,q))%O) by (apply (H (Z.abs p + Z.abs q + 1)); lia).
+  destruct x as [p q]. enough (H : forall k p q, Z.abs p + Z.abs q < k ->
+    nn (p,q) \/ nn (-(p,q))%O) by (apply (H (Z.abs p + Z.abs q + 1)); lia).
   clear p q. intro k. destruct (Z.le_gt_cases 0 k) as [Hk|]; [|intros; lia]. revert k Hk.
   apply (natlike_ind (fun k => forall p q, Z.abs p + Z.abs q < k -> nn (p,q) \/ nn (-(p,q))%O)); [intros; lia|].
   intros k _ IH p q H.
@@ -87,7 +94,8 @@ Proof.
     try (left; apply co_nn; exact D); try (right; apply co_nn; split; cbn; lia);
     try (left; exists 1%nat; split; cbn; lia); try (right; exists 1%nat; split; cbn; lia);
   destruct (IH q (p+q) ltac:(lia)) as [[n G]|[n G]]; [left|right|left|right]; exists (S n); cbn [pw];
-  match goal with G : co (?x * _)%O |- co (?y * _)%O => replace (y * (φ * pw φ n))%O with (x * pw φ n)%O; [exact G|] end;
+  match goal with G : co (?x * _)%O |- co (?y * _)%O => replace (y * (φ * pw φ n))%O with (x * pw φ n)%O;
+    [exact G|] end;
   replace ((q,p+q):Zφ) with ((p,q) * φ)%O by opair; ring.
 Qed.
 
@@ -95,7 +103,8 @@ Lemma ole_refl x : (x <= x)%O. Proof. unfold ole. replace (x-x)%O with (#0) by r
 Lemma ole_trans x y z : (x <= y -> y <= z -> x <= z)%O.
 Proof. unfold ole. intros H G. replace (z-x)%O with ((y-x) + (z-y))%O by ring. apply nn_add; assumption. Qed.
 Lemma ole_mul x x' y y' : nn x -> nn y' -> (x <= x' -> y <= y' -> x*y <= x'*y')%O.
-Proof. unfold ole. intros A B H G. replace (x'*y'-x*y)%O with ((x'-x)*y' + x*(y'-y))%O by ring. apply nn_add; apply nn_mul; assumption. Qed.
+Proof. unfold ole. intros A B H G. replace (x'*y'-x*y)%O with ((x'-x)*y' + x*(y'-y))%O by ring.
+  apply nn_add; apply nn_mul; assumption. Qed.
 Lemma ole_nn x y : nn x -> (x <= y)%O -> nn y.
 Proof. unfold ole. intros A H. replace y with (x + (y-x))%O by ring. apply nn_add; assumption. Qed.
 Lemma ole_pw x y n : nn x -> (x <= y -> pw x n <= pw y n)%O.
@@ -117,7 +126,8 @@ Proof.
 Qed.
 Lemma can_ofz z x y : 0 < z -> (x * #z <= y * #z)%O -> (x <= y)%O.
 Proof.
-  unfold ole. intros Hz [k H]. exists k. replace ((y * #z - x * #z) * pw φ k)%O with (#z * ((y-x) * pw φ k))%O in H by ring.
+  unfold ole. intros Hz [k H]. exists k. replace ((y * #z - x * #z) * pw φ k)%O with (#z * ((y-x) * pw φ k))%O in
+    H by ring.
   destruct ((y-x) * pw φ k)%O as [a b]. unfold co, omul, ofz in *; cbn [fst snd] in *. nia.
 Qed.
 
@@ -129,9 +139,11 @@ Lemma near n : (2 <= n)%nat -> (s5 * #(snd (pw φ n)) <= pw φ n + #1 /\ pw φ n
 Proof.
   intro H. assert (E : 1 <= fst (pw φ n) /\ 0 <= snd (pw φ n)).
   { destruct n as [|[|n]]; try lia. cbn [pw]. pose proof (co_φ n) as [A B]. destruct n; [cbn; lia|].
-    assert (F : 1 <= snd (pw φ (S n))). { clear. induction n; [cbn; lia|]. cbn [pw] in *. pose proof (co_φ n) as [A B]. unfold omul in *; cbn [fst snd] in *. lia. }
+    assert (F : 1 <= snd (pw φ (S n))). { clear. induction n; [cbn; lia|]. cbn [pw] in *.
+    pose proof (co_φ n) as [A B]. unfold omul in *; cbn [fst snd] in *. lia. }
     unfold omul in *; cbn [fst snd] in *. lia. }
-  pose proof (pw_norm n) as N. split; exists n; destruct (pw φ n) as [a b]; unfold co, s5, osub, oopp, oadd, omul, ofz in *; cbn [fst snd] in *; lia.
+  pose proof (pw_norm n) as N. split; exists n; destruct (pw φ n) as [a b];
+    unfold co, s5, osub, oopp, oadd, omul, ofz in *; cbn [fst snd] in *; lia.
 Qed.
 Lemma bern X h n : nn X -> nn (X - #h)%O -> 0 <= h ->
   (pw X n * (X - #(h * Z.of_nat n)) <= pw (X - #h) n * X)%O.
@@ -154,7 +166,8 @@ Proof. apply (ole_trans #40 #(200 * Z.of_nat n)); [apply ole_ofz; lia|exact HX].
 Lemma canX x y k : (x * pw X k <= y * pw X k)%O -> (x <= y)%O.
 Proof.
   unfold X. rewrite pw_dist, pw_ofz, <-pw_mul. intro H. apply (can_φ (l*k)), (can_ofz (c ^ Z.of_nat k)); [lia|].
-  eapply ole_trans; [|eapply ole_trans; [exact H|]]; match goal with |- ole ?a ?b => replace a with b by ring end; apply ole_refl.
+  eapply ole_trans; [|eapply ole_trans; [exact H|]]; match goal with |- ole ?a ?b => replace a with b by ring end;
+    apply ole_refl.
 Qed.
 Lemma small40 : (#11 * pw X n <= #10 * φ * pw (X - #40) n)%O.
 Proof.
@@ -162,8 +175,10 @@ Proof.
   apply (ole_trans _ (#10 * φ * (pw X n * (X - #(40 * Z.of_nat n))))%O).
   - unfold ole in *. set (k := Z.of_nat n) in *.
     replace (#10 * φ * (pw X n * (X - #(40*k))) - #11 * pw X n * pw X 1)%O
-      with (pw X n * ((#10 * φ - #11) * (X - #(200*k)) + #k * (#1600 * φ - #2200)))%O by (cbn [pw]; rewrite !ofz_mul; ring).
-    apply nn_mul; [apply nn_pw, nnX|]. apply nn_add; apply nn_mul; try assumption; [exists 3%nat; split; cbn; lia|apply nn_ofz; lia|exists 3%nat; split; cbn; lia].
+      with (pw X n * ((#10 * φ - #11) * (X - #(200*k)) + #k * (#1600 * φ - #2200)))%O by (cbn [pw]; rewrite !ofz_mul;
+        ring).
+    apply nn_mul; [apply nn_pw, nnX|]. apply nn_add; apply nn_mul; try assumption; [exists 3%nat; split; cbn;
+      lia|apply nn_ofz; lia|exists 3%nat; split; cbn; lia].
   - replace (#10 * φ * pw (X - #40) n * pw X 1)%O with (#10 * φ * (pw (X - #40) n * X))%O by (cbn [pw]; ring).
     apply ole_mul; [apply co_nn; split; cbn; lia| |apply ole_refl|exact B].
     apply nn_mul; [apply nn_pw, nnX4|apply nnX].
@@ -175,27 +190,32 @@ Proof.
   intros H G. apply no1110, (canX _ _ (n*d)).
   pose proof (ole_pw _ _ d (nn_mul _ _ (proj2 (nn_ofz 11) ltac:(lia)) (nn_pw _ n nnX)) small40) as S.
   rewrite !pw_dist, !pw_ofz, <-!pw_mul in S. eapply ole_trans; [exact S|].
-  replace (#(10 ^ Z.of_nat d) * pw φ d * pw (X - #40) (n*d))%O with (#(10 ^ Z.of_nat d) * (pw (X - #40) (n*d) * pw φ d))%O by ring.
+  replace (#(10 ^ Z.of_nat d) * pw φ d * pw (X - #40) (n*d))%O with (#(10 ^ Z.of_nat d) * (pw (X - #40) (n*d) * pw φ
+    d))%O by ring.
   pose proof nnX4 as N4. assert (NT : nn #(10 ^ Z.of_nat d)) by (apply nn_ofz; lia).
   apply ole_mul; [exact NT|apply nn_pw, nnX|apply ole_refl|]. eapply ole_trans; [|exact H].
   apply ole_mul; [apply nn_pw, N4|apply nn_φ|apply ole_pw; assumption|apply ole_refl].
 Qed.
 Lemma above Y : nn Y -> (pw X (n*d) * pw φ d <= pw Y (n*d))%O -> ~ (Y <= X + #40)%O.
 Proof.
-  intros NY H G. pose proof nnX4 as N4. pose proof nnX as N0. assert (Np : nn (X + #40)%O) by (eapply ole_nn; [exact NY|exact G]).
+  intros NY H G. pose proof nnX4 as N4. pose proof nnX as N0.
+  assert (Np : nn (X + #40)%O) by (eapply ole_nn; [exact NY|exact G]).
   assert (S : (#11 * pw (X + #40) n <= #10 * φ * pw X n)%O).
   { apply (canX _ _ n). replace (#11 * pw (X + #40) n * pw X n)%O with (#11 * pw X n * pw (X + #40) n)%O by ring.
     apply (ole_trans _ (#10 * φ * pw (X - #40) n * pw (X + #40) n)%O).
     - apply ole_mul; [apply nn_mul; [apply nn_ofz; lia|apply nn_pw, N0]|apply nn_pw, Np|exact small40|apply ole_refl].
-    - replace (#10 * φ * pw (X - #40) n * pw (X + #40) n)%O with (#10 * φ * pw ((X - #40) * (X + #40)) n)%O by (rewrite pw_dist; ring).
+    - replace (#10 * φ * pw (X - #40) n * pw (X + #40) n)%O with (#10 * φ * pw ((X - #40) * (X + #40)) n)%O by
+      (rewrite pw_dist; ring).
       replace (#10 * φ * pw X n * pw X n)%O with (#10 * φ * pw (X * X) n)%O by (rewrite pw_dist; ring).
       apply ole_mul; [apply co_nn; split; cbn; lia|apply nn_pw, nn_mul; exact N0|apply ole_refl|].
-      apply ole_pw; [apply nn_mul; assumption|]. unfold ole. replace (X*X - (X - #40)*(X + #40))%O with (#1600) by ring. apply nn_ofz; lia. }
+      apply ole_pw; [apply nn_mul; assumption|]. unfold ole.
+      replace (X*X - (X - #40)*(X + #40))%O with (#1600) by ring. apply nn_ofz; lia. }
   apply no1110, (can_φ d), (canX _ _ (n*d)).
   pose proof (ole_pw _ _ d (nn_mul _ _ (proj2 (nn_ofz 11) ltac:(lia)) (nn_pw _ n Np)) S) as S'.
   rewrite !pw_dist, !pw_ofz, <-!pw_mul in S'. eapply ole_trans; [|exact S'].
   replace (#(11 ^ Z.of_nat d) * pw φ d * pw X (n*d))%O with (#(11 ^ Z.of_nat d) * (pw X (n*d) * pw φ d))%O by ring.
-  apply ole_mul; [apply nn_ofz; lia|apply nn_pw, Np|apply ole_refl|]. eapply ole_trans; [exact H|apply ole_pw; assumption].
+  apply ole_mul; [apply nn_ofz; lia|apply nn_pw, Np|apply ole_refl|].
+  eapply ole_trans; [exact H|apply ole_pw; assumption].
 Qed.
 End Compare.
 
@@ -203,17 +223,6 @@ End Compare.
 Definition Lo D A B r := (pw φ (Z.to_nat r) * pw B D <= pw A D)%O.
 Definition Hi D A B r := (pw A D <= pw φ (Z.to_nat r) * pw B D)%O.
 
-(* bounds of 2^n log_φ z by repeated squaring, for z 2^Q between lo and hi and 2^Q / φ between i1 and i2 *)
-Fixpoint lg n Q i1 i2 lo hi : option (Z*Z) :=
-  let b := Z.shiftl 1 Q + i2 <=? lo in
-  let l := if b then Z.shiftr (lo * i1) Q else lo in
-  let h := if b then Z.shiftr (hi * i2) Q + 1 else hi in
-  let r := if b then 1 else 0 in
-  match n with
-  | 0%nat => if (Z.shiftl 1 Q <=? l) && (h <=? Z.shiftl 2 Q) then Some (r, r+2) else None
-  | S n' => match lg n' (Q-1) (Z.shiftr i1 1) (Z.shiftr i2 1 + 1) (Z.shiftr (l*l) (Q+1)) (Z.shiftr (h*h) (Q+1) + 1) with
-    | Some (a,b) => let r := if r =? 0 then 0 else Z.shiftl 1 (Z.of_nat n) in Some (r+a, r+b) | None => None end
-  end%bool.
 Lemma shr_lo x n : 0 <= n -> Z.shiftr x n * 2^n <= x.
 Proof. intro H. rewrite Z.shiftr_div_pow2 by lia. pose proof (Z.mul_div_le x (2^n)). lia. Qed.
 Lemma shr_hi x n : 0 <= n -> x <= (Z.shiftr x n + 1) * 2^n.
@@ -223,107 +232,5 @@ Proof. intro. now apply Z.shiftr_nonneg. Qed.
 Lemma nn_ph : nn φ. Proof. apply co_nn; split; cbn; lia. Qed.
 Ltac nn := repeat first [assumption | exact nn_ph | apply nn_mul | apply nn_φ | apply nn_pw | (apply nn_ofz; lia)].
 (* prove x <= y from a <= b with x = a, y = b in the ring *)
-Ltac by_le H := eapply ole_trans; [|eapply ole_trans; [exact H|]]; match goal with |- ole ?a ?b => replace a with b by ring end; apply ole_refl.
-Section Lg.
-Variables (Q i1 i2 : Z) (A B : Zφ).
-Hypothesis (HQ : 0 <= Q) (I1 : 0 <= i1) (I2 : 0 <= i2) (NA : nn A) (NB : nn B)
-  (F1 : (#i1 * φ <= #(2^Q))%O) (F2 : (#(2^Q) <= #i2 * φ)%O).
-Lemma norm_lo lo : 0 <= lo -> (#lo * B <= A * #(2^Q))%O -> (#(Z.shiftr (lo*i1) Q) * (B * φ) <= A * #(2^Q))%O.
-Proof.
-  intros H G. pose proof (shr_0 (lo*i1) Q ltac:(nia)). apply (can_ofz (2^Q)); [lia|]. apply (ole_trans _ (#(lo * i1) * (B * φ))%O).
-  - replace (#(Z.shiftr (lo*i1) Q) * (B*φ) * #(2^Q))%O with (#(Z.shiftr (lo*i1) Q * 2^Q) * (B*φ))%O by (rewrite ofz_mul; ring).
-    apply ole_mul; [nn; nia|nn|apply ole_ofz, shr_lo; lia|apply ole_refl].
-  - rewrite ofz_mul. replace (#lo * #i1 * (B * φ))%O with (#lo * B * (#i1 * φ))%O by ring. apply ole_mul; [nn|nn|exact G|exact F1].
-Qed.
-Lemma norm_hi hi : 0 <= hi -> (A * #(2^Q) <= #hi * B)%O -> (A * #(2^Q) <= #(Z.shiftr (hi*i2) Q + 1) * (B * φ))%O.
-Proof.
-  intros H G. pose proof (shr_0 (hi*i2) Q ltac:(nia)). apply (can_ofz (2^Q)); [lia|]. apply (ole_trans _ (#(hi * i2) * (B * φ))%O).
-  - rewrite ofz_mul. replace (#hi * #i2 * (B * φ))%O with (#hi * B * (#i2 * φ))%O by ring. apply ole_mul; [nn|nn|exact G|exact F2].
-  - replace (#(Z.shiftr (hi*i2) Q + 1) * (B*φ) * #(2^Q))%O with (#((Z.shiftr (hi*i2) Q + 1) * 2^Q) * (B*φ))%O by (rewrite ofz_mul; ring).
-    apply ole_mul; [nn; nia|nn|apply ole_ofz, shr_hi; lia|apply ole_refl].
-Qed.
-End Lg.
-Lemma pow_S Q : 1 <= Q -> 2^Q * 2^Q = 2^(Q+1) * 2^(Q-1) /\ 2^Q = 2 * 2^(Q-1).
-Proof. intro H. rewrite <-!Z.pow_add_r by lia. split; [f_equal; lia|]. rewrite <-(Z.pow_succ_r 2 (Q-1)) by lia. f_equal; lia. Qed.
-Lemma sq_lo Q A B lo : 1 <= Q -> 0 <= lo -> nn A -> nn B -> (#lo * B <= A * #(2^Q))%O ->
-  (#(Z.shiftr (lo*lo) (Q+1)) * (B*B) <= A*A * #(2^(Q-1)))%O.
-Proof.
-  intros HQ H NA NB G. destruct (pow_S Q HQ) as [E _]. pose proof (shr_0 (lo*lo) (Q+1) ltac:(nia)). apply (can_ofz (2^(Q+1))); [lia|].
-  apply (ole_trans _ (#(lo*lo) * (B*B))%O).
-  - replace (#(Z.shiftr (lo*lo) (Q+1)) * (B*B) * #(2^(Q+1)))%O with (#(Z.shiftr (lo*lo) (Q+1) * 2^(Q+1)) * (B*B))%O by (rewrite ofz_mul; ring).
-    apply ole_mul; [nn; nia|nn|apply ole_ofz, shr_lo; lia|apply ole_refl].
-  - replace (#(lo*lo) * (B*B))%O with (#lo * B * (#lo * B))%O by (rewrite ofz_mul; ring).
-    replace (A*A * #(2^(Q-1)) * #(2^(Q+1)))%O with (A * #(2^Q) * (A * #(2^Q)))%O
-      by (transitivity (A*A*#(2^Q*2^Q))%O; [rewrite ofz_mul; ring|rewrite E, ofz_mul; ring]).
-    apply ole_mul; nn.
-Qed.
-Lemma sq_hi Q A B hi : 1 <= Q -> 0 <= hi -> nn A -> nn B -> (A * #(2^Q) <= #hi * B)%O ->
-  (A*A * #(2^(Q-1)) <= #(Z.shiftr (hi*hi) (Q+1) + 1) * (B*B))%O.
-Proof.
-  intros HQ H NA NB G. destruct (pow_S Q HQ) as [E _]. pose proof (shr_0 (hi*hi) (Q+1) ltac:(nia)). apply (can_ofz (2^(Q+1))); [lia|].
-  apply (ole_trans _ (#(hi*hi) * (B*B))%O).
-  - replace (#(hi*hi) * (B*B))%O with (#hi * B * (#hi * B))%O by (rewrite ofz_mul; ring).
-    replace (A*A * #(2^(Q-1)) * #(2^(Q+1)))%O with (A * #(2^Q) * (A * #(2^Q)))%O
-      by (transitivity (A*A*#(2^Q*2^Q))%O; [rewrite ofz_mul; ring|rewrite E, ofz_mul; ring]).
-    apply ole_mul; nn.
-  - replace (#(Z.shiftr (hi*hi) (Q+1) + 1) * (B*B) * #(2^(Q+1)))%O with (#((Z.shiftr (hi*hi) (Q+1) + 1) * 2^(Q+1)) * (B*B))%O by (rewrite ofz_mul; ring).
-    apply ole_mul; [nn; nia|nn|apply ole_ofz, shr_hi; lia|apply ole_refl].
-Qed.
-
-Lemma pw_sq X k : pw (X*X) k = pw X (k+k).
-Proof. rewrite pw_dist, pw_add. reflexivity. Qed.
-Lemma lg_spec n : forall Q i1 i2 lo hi A B r1 r2, Z.of_nat n <= Q -> 0 <= i1 -> 0 <= i2 -> 0 <= lo -> 0 <= hi -> nn A -> nn B ->
-  (#i1 * φ <= #(2^Q))%O -> (#(2^Q) <= #i2 * φ)%O -> (#lo * B <= A * #(2^Q))%O -> (A * #(2^Q) <= #hi * B)%O ->
-  lg n Q i1 i2 lo hi = Some (r1,r2) -> 0 <= r1 /\ 0 <= r2 /\ Lo (2^n) A B r1 /\ Hi (2^n) A B r2.
-Proof.
-  assert (K : forall Q i1 i2 lo hi A B (b:bool), 0 <= Q -> 0 <= i1 -> 0 <= i2 -> 0 <= lo -> 0 <= hi -> nn A -> nn B ->
-    (#i1 * φ <= #(2^Q))%O -> (#(2^Q) <= #i2 * φ)%O -> (#lo * B <= A * #(2^Q))%O -> (A * #(2^Q) <= #hi * B)%O ->
-    let l := if b then Z.shiftr (lo * i1) Q else lo in let h := if b then Z.shiftr (hi * i2) Q + 1 else hi in
-    let B' := (B * pw φ (if b then 1 else 0))%O in
-    0 <= l /\ 0 <= h /\ nn B' /\ (#l * B' <= A * #(2^Q))%O /\ (A * #(2^Q) <= #h * B')%O).
-  { intros Q i1 i2 lo hi A B b HQ I1 I2 Hl Hh NA NB F1 F2 G1 G2. destruct b; cbn [pw].
-    - replace (B * (φ * #1))%O with (B * φ)%O by ring. pose proof (shr_0 (lo*i1) Q ltac:(nia)). pose proof (shr_0 (hi*i2) Q ltac:(nia)).
-      repeat split; [lia|lia|nn|apply norm_lo; assumption|apply norm_hi; assumption].
-    - replace (B * #1)%O with B by ring. auto. }
-  induction n as [|n IH]; intros Q i1 i2 lo hi A B r1 r2 HQ I1 I2 Hl Hh NA NB F1 F2 G1 G2 E;
-    cbn [lg] in E; destruct (K Q i1 i2 lo hi A B (Z.shiftl 1 Q + i2 <=? lo)) as (L & H & N & K1 & K2); try assumption; try lia;
-    set (b := Z.shiftl 1 Q + i2 <=? lo) in *; clearbody b.
-  - destruct (_ && _)%bool eqn:C in E; [|discriminate]. apply andb_prop in C as [C1 C2]. injection E as <- <-.
-    rewrite Z.shiftl_mul_pow2 in C1, C2 by lia.
-    revert L H K1 K2 C1 C2. set (l := if b then _ else lo). set (h := if b then _ else hi). clearbody l h. intros.
-    split; [destruct b; lia|]. split; [destruct b; lia|]. unfold Lo, Hi. cbn [Nat.pow pw].
-    split; apply (can_ofz (2^Q)); try lia.
-    + eapply ole_trans; [|eapply ole_trans; [exact K1|]].
-      * replace (pw φ (Z.to_nat (if b then 1 else 0)) * (B * #1) * #(2^Q))%O with (#(2^Q) * (B * pw φ (if b then 1 else 0)))%O by (destruct b; [change (Z.to_nat 1) with 1%nat|change (Z.to_nat 0) with 0%nat]; cbn [pw]; ring).
-        apply ole_mul; [nn|nn|apply ole_ofz; lia|apply ole_refl].
-      * replace (A * #1 * #(2^Q))%O with (A * #(2^Q))%O by ring. apply ole_refl.
-    + eapply ole_trans; [|eapply ole_trans; [exact K2|]].
-      * replace (A * #1 * #(2^Q))%O with (A * #(2^Q))%O by ring. apply ole_refl.
-      * replace (pw φ (Z.to_nat ((if b then 1 else 0) + 2)) * (B * #1) * #(2^Q))%O with (φ * φ * #(2^Q) * (B * pw φ (if b then 1 else 0)))%O by (destruct b; [change (Z.to_nat (1+2)) with 3%nat|change (Z.to_nat (0+2)) with 2%nat]; cbn [pw]; ring).
-        apply ole_mul; [nn|nn| |apply ole_refl]. apply (ole_trans _ #(2 * 2^Q)); [apply ole_ofz; lia|]. rewrite ofz_mul.
-        apply ole_mul; [nn|nn|exists 1%nat; split; cbn; lia|apply ole_refl].
-  - destruct (lg n _ _ _ _ _) as [[a c]|] eqn:E' in E; [|discriminate]. set (t := if (if b then 1 else 0) =? 0 then 0 else Z.shiftl 1 (Z.of_nat (S n))) in E. injection E as <- <-.
-    destruct (pow_S Q ltac:(lia)) as [_ P2].
-    eapply (IH _ _ _ _ _ (A*A)%O (B * pw φ (if b then 1 else 0) * (B * pw φ (if b then 1 else 0)))%O) in E' as (P & P' & S1 & S2);
-      [|lia|apply shr_0; lia|pose proof (shr_0 i2 1 I2); lia|apply shr_0; nia
-       |pose proof (shr_0 _ (Q+1) (Z.square_nonneg (if b then Z.shiftr (hi * i2) Q + 1 else hi))); lia|nn|nn| | | |].
-    + set (s := (if b then 1 else 0)%nat) in *.
-      assert (Ht : 0 <= t /\ (Z.to_nat t = s * 2^(S n))%nat).
-      { unfold t, s. destruct b; cbn [Z.eqb]; [|split; reflexivity]. rewrite Z.shiftl_mul_pow2 by lia.
-        rewrite Nat.mul_1_l, Z.mul_1_l. split; [lia|]. apply Nat2Z.inj. rewrite Z2Nat.id by lia. now rewrite Nat2Z.inj_pow. }
-      destruct Ht as [T0 T]. split; [lia|]. split; [lia|]. unfold Lo, Hi in *. rewrite !Z2Nat.inj_add, !pw_add, T by assumption.
-      rewrite !pw_sq, !pw_dist, <-!pw_mul in S1, S2. replace (2^n + 2^n)%nat with (2^S n)%nat in * by (cbn; lia).
-      split; [by_le S1|by_le S2].
-    + apply (can_ofz 2); [lia|]. pose proof (shr_lo i1 1 ltac:(lia)) as X. pose proof (shr_0 i1 1 I1).
-      apply (ole_trans _ (#i1 * φ)%O).
-      * replace (#(Z.shiftr i1 1) * φ * #2)%O with (#(Z.shiftr i1 1 * 2^1) * φ)%O by (rewrite ofz_mul; change (2^1) with 2; ring).
-        apply ole_mul; [nn|nn|apply ole_ofz; lia|apply ole_refl].
-      * rewrite <-ofz_mul, Z.mul_comm, <-P2. exact F1.
-    + apply (can_ofz 2); [lia|]. pose proof (shr_hi i2 1 ltac:(lia)) as X. pose proof (shr_0 i2 1 I2).
-      apply (ole_trans _ (#i2 * φ)%O).
-      * rewrite <-ofz_mul, Z.mul_comm, <-P2. exact F2.
-      * replace (#(Z.shiftr i2 1 + 1) * φ * #2)%O with (#((Z.shiftr i2 1 + 1) * 2^1) * φ)%O by (rewrite ofz_mul; change (2^1) with 2; ring).
-        apply ole_mul; [nn|nn|apply ole_ofz; lia|apply ole_refl].
-    + apply sq_lo; try assumption; lia.
-    + apply sq_hi; try assumption; lia.
-Qed.
+Ltac by_le H := eapply ole_trans; [|eapply ole_trans; [exact H|]];
+  match goal with |- ole ?a ?b => replace a with b by ring end; apply ole_refl.

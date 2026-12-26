@@ -5,8 +5,8 @@
     A counter with the levels v = 0, 1, 3, 6, 11, 19, 32, .. in front of a stack of blocks (10100)^n takes the
     blocks from the front and puts new ones at the end.  A used-up counter in front of a block of at least twice the
     level three further up halts.  Here: every round, for all sizes ([next]), the halt ([fatal]), the runs from blank
-    tape to the first round, and so [haltA], [halt1], [halt2]: the machines halt if rounds of [Next] lead from
-    their first round start to a [Fatal] one.  That they do is arithmetic, not done here. *)
+    tape to the first round, and so [first_halts]: the machines halt if rounds of [Next] lead from their first round
+    start to a [Fatal] one.  That they do is arithmetic, done for the first two in FibStack3Halt1.v and FibStack3Halt2.v. *)
 From BusyCoq Require Import Individual62 ES_v3.
 Require Import ZArith Lia List String.
 Import ListNotations.
@@ -650,13 +650,16 @@ Proof. from_start D 15000%N. Qed.
 (* the other two machines are the mirror image of this table, started in the states C and D *)
 Ltac mirror ren H := let Hd := fresh in intro Hd; refine (perm_halts (flip tm) _ ren _ (0inf {{0}} 0inf)%sym _ (flip_halts _ _ (H Hd)));
   split; intros q s; destruct q, s; cbv; intros; try congruence; match goal with H : _ = _ |- _ => injection H as <- <- <-; reflexivity end.
-Definition tm1 := Eval compute in (TM_from_str "1RB1LF_1RC1LD_1LB1LE_1LE0LD_0LA0RE_1RD---"%string).
-Theorem halt1 : Doomed [[0, 2, [4;4], 11]] -> halts tm1 c0.
-Proof. mirror (fun q => match q with A => D | B => E | C => A | D => B | E => C | F => F end) haltC. Qed.
-Definition tm2 := Eval compute in (TM_from_str "1RB1LC_1LA1LD_1LD0LC_0LE0RD_1RA1LF_1RC---"%string).
-Theorem halt2 : Doomed [[0, 2, [1;3;6], 11]] -> halts tm2 c0.
-Proof. mirror (fun q => match q with A => C | B => D | C => E | D => A | E => B | F => F end) haltD. Qed.
-
-Print Assumptions haltA.
-Print Assumptions halt1.
-Print Assumptions halt2.
+Inductive Machine := M1 | M2 | M3.
+Definition machine i := match i with M1 => tm
+  | M2 => ltac:(let t := eval compute in (TM_from_str "1RB1LF_1RC1LD_1LB1LE_1LE0LD_0LA0RE_1RD---"%string) in exact t)
+  | M3 => ltac:(let t := eval compute in (TM_from_str "1RB1LC_1LA1LD_1LD0LC_0LE0RD_1RA1LF_1RC---"%string) in exact t) end.
+Definition first i := match i with
+  M1 => [[0, 4, [4;4;12], 25]] | M2 => [[0, 2, [4;4], 11]] | M3 => [[0, 2, [1;3;6], 11]] end.
+Theorem first_halts i : Doomed (first i) -> halts (machine i) c0.
+Proof.
+  destruct i; [exact haltA|..].
+  - mirror (fun q => match q with A => D | B => E | C => A | D => B | E => C | F => F end) haltC.
+  - mirror (fun q => match q with A => C | B => D | C => E | D => A | E => B | F => F end) haltD.
+Qed.
+Print Assumptions first_halts.
