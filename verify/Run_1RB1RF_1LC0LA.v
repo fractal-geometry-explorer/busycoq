@@ -8,7 +8,7 @@
 
    This file does NOT prove that the machine halts: the hypothesis is not evaluated here. An exact run outside Coq (C++, 26 December 2026)
    reaches the halt in the phase after phase 3,249,997, when the list has 42,852 large numbers of up to 1.3 million bits.
-   Run_1RB1RF_1LC0LA_Phases.v has a program that does up to 24 phases at once, for that run.
+   Run_1RB1RF_1LC0LA_Phases.v has a program that does up to 24 phases at once; extracted to OCaml, it reaches the same halt from blank tape.
 
    The token rules are DeepMind's; they are proved here from the machine's table. *)
 From BusyCoq Require Import Individual62.

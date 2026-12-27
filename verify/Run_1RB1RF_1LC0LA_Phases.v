@@ -8,8 +8,8 @@
    halts_of_rounds : goP f0 init = Cont s c -> rounds j n fuel pf lim s = HALT -> halts tm c0.     (no axioms)
 
    This file does NOT prove that the machine halts: the second hypothesis is not evaluated in Coq. Extracted to OCaml (Run_1RB1RF_1LC0LA_Extraction.v),
-   the program gives the lists of the C++ run from blank tape up to phase 100,000, and from its saved state at phase 3,249,990 the same list at phase
-   3,249,997 and HALT in the next phase. A run from blank tape to the halt was started on 26 December 2026. *)
+   the program ran from blank tape to HALT, in the phase after phase
+   3,249,997 (23 hours on 4 cores, 26 and 27 December 2026). Its list was the one of the C++ run at the ten phases compared, from 300 to 3,249,997. *)
 From BusyCoq Require Import Individual62.
 Require Import List Bool PeanoNat NArith ZArith Lia ZifyN ZifyNat ZifyBool Zify.
 From BusyCoq Require Import Run_1RB1RF_1LC0LA.
